@@ -1,6 +1,7 @@
 package com.vitallog.health.domain
 
 import com.vitallog.health.data.local.ExternalLoadEntity
+import com.vitallog.health.data.local.FlightExposureEntity
 import com.vitallog.health.data.local.HrvSessionEntity
 import com.vitallog.health.data.local.LabResultEntity
 import com.vitallog.health.data.local.MedicalVaultItemEntity
@@ -30,6 +31,7 @@ data class VitalBackupSnapshot(
     val doseLogs: List<MedicationDoseLogEntity>,
     val labResults: List<LabResultEntity>,
     val vaultItems: List<MedicalVaultItemEntity>,
+    val flightExposures: List<FlightExposureEntity> = emptyList(),
     val bloodType: String = "",
     val iceName: String = "",
     val icePhone: String = "",
@@ -198,6 +200,27 @@ object ClinicalExportEngine {
             )
         }
 
+        val flightArr = JSONArray()
+        for (f in snapshot.flightExposures) {
+            flightArr.put(
+                JSONObject()
+                    .put("flightKey", f.flightKey)
+                    .put("startTimeMs", f.startTimeMs)
+                    .put("endTimeMs", f.endTimeMs)
+                    .put("originIata", f.originIata)
+                    .put("destIata", f.destIata)
+                    .put("aircraftCode", f.aircraftCode)
+                    .put("distanceFlownM", f.distanceFlownM)
+                    .put("maxCabinAltitudeM", f.maxCabinAltitudeM)
+                    .put("minCabinPressureHpa", f.minCabinPressureHpa)
+                    .put("cosmicDoseMicroSv", f.cosmicDoseMicroSv)
+                    .put("timezoneDeltaHours", f.timezoneDeltaHours)
+                    .put("maxTurbulenceG", f.maxTurbulenceG.toDouble())
+                    .put("source", f.source.name)
+                    .put("importedAtMs", f.importedAtMs)
+            )
+        }
+
         val iceObj = JSONObject()
             .put("bloodType", snapshot.bloodType)
             .put("iceName", snapshot.iceName)
@@ -218,6 +241,7 @@ object ClinicalExportEngine {
             .put("medicationDoseLogs", doseArr)
             .put("labResults", labArr)
             .put("vaultItems", vaultArr)
+            .put("flightExposures", flightArr)
             .toString(2)
     }
 
@@ -411,6 +435,37 @@ object ClinicalExportEngine {
             runningPrev = resolvedHash
         }
 
+        val flights = mutableListOf<FlightExposureEntity>()
+        val flightArr = root.optJSONArray("flightExposures") ?: JSONArray()
+        for (i in 0 until flightArr.length()) {
+            val o = flightArr.optJSONObject(i) ?: continue
+            val startMs = o.optLong("startTimeMs", 0L)
+            if (startMs <= 0L) continue
+            val endMs = o.optLong("endTimeMs", startMs).coerceAtLeast(startMs)
+            val origin = o.optString("originIata", "")
+            val dest = o.optString("destIata", "")
+            val key = o.optString("flightKey", "").ifBlank { "FL_${startMs}_${origin.ifBlank { "UNK" }}_${dest.ifBlank { "UNK" }}" }
+            flights.add(
+                FlightExposureEntity(
+                    flightKey = key,
+                    startTimeMs = startMs,
+                    endTimeMs = endMs,
+                    originIata = origin,
+                    destIata = dest,
+                    aircraftCode = o.optString("aircraftCode", ""),
+                    distanceFlownM = o.optDouble("distanceFlownM", 0.0).coerceAtLeast(0.0),
+                    maxCabinAltitudeM = o.optDouble("maxCabinAltitudeM", 0.0).coerceAtLeast(0.0),
+                    minCabinPressureHpa = o.optDouble("minCabinPressureHpa", 0.0).coerceAtLeast(0.0),
+                    cosmicDoseMicroSv = o.optDouble("cosmicDoseMicroSv", 0.0).coerceAtLeast(0.0),
+                    timezoneDeltaHours = o.optDouble("timezoneDeltaHours", 0.0),
+                    maxTurbulenceG = o.optDouble("maxTurbulenceG", 1.0).toFloat(),
+                    source = DataSourceType.entries.firstOrNull { it.name == o.optString("source") }
+                        ?: DataSourceType.FLIGHTLOG_IMPORT,
+                    importedAtMs = o.optLong("importedAtMs", System.currentTimeMillis())
+                )
+            )
+        }
+
         val ice = root.optJSONObject("iceProfile")
         return VitalBackupSnapshot(
             hrvSessions = hrv,
@@ -421,6 +476,7 @@ object ClinicalExportEngine {
             doseLogs = doseLogs,
             labResults = labs,
             vaultItems = vaultItems,
+            flightExposures = flights,
             bloodType = ice?.optString("bloodType", "").orEmpty(),
             iceName = ice?.optString("iceName", "").orEmpty(),
             icePhone = ice?.optString("icePhone", "").orEmpty(),
@@ -469,7 +525,41 @@ object ClinicalExportEngine {
             readiness.coupling.ctlFitness, readiness.coupling.atlFatigue, readiness.coupling.tsbForm,
             readiness.coupling.acwrRatio, readiness.coupling.quadrant.name))
         if (readiness.symptomRadar.warningActive) {
-            sb.appendLine("| Early Warning Radar | **ACTIVE**: ${readiness.symptomRadar.triggers.joinToString(", ")} |")
+            val confounderSuffix = if (readiness.symptomRadar.confoundedByTravel) {
+                " *(Confounded by Recent Flight / Cabin Altitude Stress: ${readiness.symptomRadar.postFlightConfounder?.flightRoute.orEmpty()})*"
+            } else ""
+            sb.appendLine("| Early Warning Radar | **ACTIVE**: ${readiness.symptomRadar.triggers.joinToString(", ")}$confounderSuffix |")
+        }
+        if (readiness.flightSynergy.hasFlights) {
+            val rad = readiness.flightSynergy.radiation
+            sb.appendLine(
+                String.format(
+                    Locale.US,
+                    "| Aviation Cosmic Radiation (FlightLog) | 12m %.1f µSv (%.3f mSv, %.1f%% of 1 mSv ICRP public limit) · Lifetime %.1f µSv (%d flights) |",
+                    rad.rolling12mMicroSv, rad.rolling12mMilliSv, rad.publicAnnualLimitPct,
+                    rad.lifetimeMicroSv, rad.lifetimeFlightCount
+                )
+            )
+            if (readiness.flightSynergy.circadianRecovery.active) {
+                val jl = readiness.flightSynergy.circadianRecovery
+                sb.appendLine(
+                    String.format(
+                        Locale.US,
+                        "| Active Circadian Shift | %s (%+.1fh %s) · %.1fd remaining (est. %.1fh phase lag) |",
+                        jl.flightRoute, jl.timezoneDeltaHours, jl.direction.name, jl.remainingDays, jl.estimatedPhaseLagHours
+                    )
+                )
+            }
+            if (readiness.flightSynergy.postFlightConfounder.active) {
+                val cf = readiness.flightSynergy.postFlightConfounder
+                sb.appendLine(
+                    String.format(
+                        Locale.US,
+                        "| 48h Post-Flight Confounder | %s (%.1fh ago · Cabin %.0fm / %.0f hPa) |",
+                        cf.flightRoute, cf.hoursSinceLanding, cf.maxCabinAltitudeM, cf.minCabinPressureHpa
+                    )
+                )
+            }
         }
         sb.appendLine()
 

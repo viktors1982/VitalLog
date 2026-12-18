@@ -32,6 +32,7 @@ enum class DataSourceType {
     BLE_SENSOR,
     HEALTH_CONNECT,
     VEKTORLOG_IMPORT,
+    FLIGHTLOG_IMPORT,
     MANUAL,
     SIMULATOR
 }

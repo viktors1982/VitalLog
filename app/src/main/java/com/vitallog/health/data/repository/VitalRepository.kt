@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import com.vitallog.health.data.healthconnect.HealthConnectManager
 import com.vitallog.health.data.healthconnect.HealthConnectSyncOutcome
 import com.vitallog.health.data.local.ExternalLoadEntity
+import com.vitallog.health.data.local.FlightExposureEntity
 import com.vitallog.health.data.local.HrvSessionEntity
 import com.vitallog.health.data.local.LabResultEntity
 import com.vitallog.health.data.local.MedicalVaultItemEntity
@@ -21,6 +22,8 @@ import com.vitallog.health.data.model.VitalType
 import com.vitallog.health.data.prefs.SettingsRepository
 import com.vitallog.health.domain.ClinicalExportEngine
 import com.vitallog.health.domain.ExportDocument
+import com.vitallog.health.domain.FlightLogParseOutcome
+import com.vitallog.health.domain.FlightLogSynergyEngine
 import com.vitallog.health.domain.HrvAnalysisResult
 import com.vitallog.health.domain.MedicalVaultCryptoEngine
 import com.vitallog.health.domain.VaultDecryptOutcome
@@ -45,6 +48,7 @@ class VitalRepository(
     val vitalsFlow: Flow<List<VitalMeasurementEntity>> = db.vitalMeasurementDao().observeAll()
     val sleepLogsFlow: Flow<List<SleepLogEntity>> = db.sleepLogDao().observeAll()
     val externalLoadFlow: Flow<List<ExternalLoadEntity>> = db.externalLoadDao().observeAll()
+    val flightExposuresFlow: Flow<List<FlightExposureEntity>> = db.flightExposureDao().observeAll()
     val medicationsFlow: Flow<List<MedicationEntity>> = db.medicationDao().observeAll()
     val doseLogsFlow: Flow<List<MedicationDoseLogEntity>> = db.medicationDao().observeAllDoseLogs()
     val labResultsFlow: Flow<List<LabResultEntity>> = db.labResultDao().observeAll()
@@ -218,6 +222,34 @@ class VitalRepository(
         return parsed
     }
 
+    suspend fun importFlightLogJson(rawJson: String): FlightLogParseOutcome {
+        val outcome = FlightLogSynergyEngine.parseFlightLogBackupJson(rawJson)
+        if (outcome is FlightLogParseOutcome.Success) {
+            db.withTransaction {
+                db.flightExposureDao().deleteBySource(DataSourceType.SIMULATOR)
+                db.flightExposureDao().upsertAll(outcome.flights)
+            }
+            settingsRepository.markFlightLogImported()
+        }
+        return outcome
+    }
+
+    suspend fun importDemoFlightLog(): FlightLogParseOutcome.Success {
+        val nowMs = System.currentTimeMillis()
+        val demoFlights = FlightLogSynergyEngine.createDemoFlights(nowMs)
+        db.withTransaction {
+            db.flightExposureDao().deleteBySource(DataSourceType.SIMULATOR)
+            db.flightExposureDao().upsertAll(demoFlights)
+        }
+        settingsRepository.markFlightLogImported(nowMs)
+        return FlightLogParseOutcome.Success(flights = demoFlights)
+    }
+
+    suspend fun clearFlightLogExposures() {
+        db.flightExposureDao().deleteAll()
+        settingsRepository.clearFlightLogImportTimestamp()
+    }
+
     suspend fun addMedication(
         name: String,
         dosage: String,
@@ -351,6 +383,7 @@ class VitalRepository(
             doseLogs = db.medicationDao().getAllDoseLogs(),
             labResults = db.labResultDao().getAll(),
             vaultItems = db.medicalVaultDao().getAllAsc().map(::decryptVaultItem),
+            flightExposures = db.flightExposureDao().getAll(),
             bloodType = settings.bloodType,
             iceName = settings.iceContactName,
             icePhone = settings.iceContactPhone,
@@ -391,6 +424,10 @@ class VitalRepository(
 
                 if (snap.externalLoadDays.isNotEmpty()) {
                     db.externalLoadDao().upsertAll(snap.externalLoadDays)
+                }
+
+                if (snap.flightExposures.isNotEmpty()) {
+                    db.flightExposureDao().upsertAll(snap.flightExposures)
                 }
 
                 // Deduplicate medications and map backup medication ID -> local DB medication ID

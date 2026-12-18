@@ -15,6 +15,7 @@ import com.vitallog.health.data.model.BloodPressureCategory
 import com.vitallog.health.data.model.CouplingQuadrant
 import com.vitallog.health.data.model.LabFlag
 import com.vitallog.health.data.model.ReadinessTier
+import com.vitallog.health.domain.CosmicRadiationTier
 
 object VitalColors {
     val Teal = Color(0xFF14B8A6)          // Signature VitalLog Teal accent #14B8A6
@@ -63,6 +64,15 @@ object VitalColors {
         LabFlag.BORDERLINE -> Amber
         LabFlag.LOW, LabFlag.HIGH -> Color(0xFFFB923C)
         LabFlag.CRITICAL_LOW, LabFlag.CRITICAL_HIGH -> Coral
+    }
+
+    fun forCosmicRadiation(tier: CosmicRadiationTier): Color = when (tier) {
+        CosmicRadiationTier.NONE -> Slate
+        CosmicRadiationTier.LOW -> Emerald
+        CosmicRadiationTier.MODERATE -> Cyan
+        CosmicRadiationTier.ELEVATED -> Amber
+        CosmicRadiationTier.ABOVE_PUBLIC_LIMIT -> Color(0xFFFB923C)
+        CosmicRadiationTier.ABOVE_AIRCREW_LIMIT -> Coral
     }
 }
 

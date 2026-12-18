@@ -52,7 +52,8 @@ class VitalLogGlanceWidget : GlanceAppWidget() {
                     vitals = repo.db.vitalMeasurementDao().getAll(),
                     sleepLogs = repo.db.sleepLogDao().getAll(),
                     externalLoadDays = repo.db.externalLoadDao().getAllAsc(),
-                    targetSleepHours = settings.targetSleepHours
+                    targetSleepHours = settings.targetSleepHours,
+                    flightExposures = repo.db.flightExposureDao().getAll()
                 )
                 hasData = report.hasEnoughData
                 readiness = report.readinessScore

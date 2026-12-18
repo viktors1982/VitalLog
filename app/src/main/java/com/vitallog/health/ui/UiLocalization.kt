@@ -8,7 +8,10 @@ import com.vitallog.health.data.model.CouplingQuadrant
 import com.vitallog.health.data.model.LabFlag
 import com.vitallog.health.data.model.ReadinessTier
 import com.vitallog.health.data.model.TrainingPrescription
+import com.vitallog.health.domain.CircadianShiftDirection
+import com.vitallog.health.domain.CosmicRadiationTier
 import com.vitallog.health.domain.DfaAlpha1Zone
+import com.vitallog.health.domain.FlightLogParseError
 
 @StringRes
 fun ReadinessTier.labelRes(): Int = when (this) {
@@ -152,4 +155,31 @@ fun securityAuditCheckLabelRes(id: String): Int = when (id) {
     "RECENT_ENCRYPTED_EXPORT" -> R.string.audit_recent_export
     "ICE_EMERGENCY_CARD" -> R.string.audit_ice_card
     else -> R.string.security_audit_title
+}
+
+@StringRes
+fun CosmicRadiationTier.labelRes(): Int = when (this) {
+    CosmicRadiationTier.NONE -> R.string.flight_rad_tier_none
+    CosmicRadiationTier.LOW -> R.string.flight_rad_tier_low
+    CosmicRadiationTier.MODERATE -> R.string.flight_rad_tier_moderate
+    CosmicRadiationTier.ELEVATED -> R.string.flight_rad_tier_elevated
+    CosmicRadiationTier.ABOVE_PUBLIC_LIMIT -> R.string.flight_rad_tier_public_limit
+    CosmicRadiationTier.ABOVE_AIRCREW_LIMIT -> R.string.flight_rad_tier_aircrew_limit
+}
+
+@StringRes
+fun CircadianShiftDirection.labelRes(): Int = when (this) {
+    CircadianShiftDirection.EASTWARD -> R.string.flight_jetlag_eastward
+    CircadianShiftDirection.WESTWARD -> R.string.flight_jetlag_westward
+    CircadianShiftDirection.NONE -> R.string.flight_jetlag_clear
+}
+
+@StringRes
+fun FlightLogParseError.labelRes(): Int = when (this) {
+    FlightLogParseError.EMPTY_INPUT -> R.string.flight_err_empty
+    FlightLogParseError.MALFORMED_JSON -> R.string.flight_err_malformed
+    FlightLogParseError.UNSUPPORTED_FORMAT -> R.string.flight_err_format
+    FlightLogParseError.UNSUPPORTED_VERSION -> R.string.flight_err_version
+    FlightLogParseError.MISSING_FLIGHTS_ARRAY -> R.string.flight_err_missing_flights
+    FlightLogParseError.NO_VALID_FLIGHTS -> R.string.flight_err_no_valid_flights
 }

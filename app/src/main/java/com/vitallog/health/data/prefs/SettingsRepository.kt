@@ -44,7 +44,8 @@ data class VitalLogSettings(
     val healthConnectAutoSync: Boolean = true,
     val lastHealthConnectSyncMs: Long = 0L,
     val lastVaultExportMs: Long = 0L,
-    val lastVektorLogImportMs: Long = 0L
+    val lastVektorLogImportMs: Long = 0L,
+    val lastFlightLogImportMs: Long = 0L
 )
 
 class SettingsRepository(private val context: Context) {
@@ -74,6 +75,7 @@ class SettingsRepository(private val context: Context) {
         val LAST_HEALTH_CONNECT_SYNC_MS = longPreferencesKey("last_health_connect_sync_ms")
         val LAST_VAULT_EXPORT_MS = longPreferencesKey("last_vault_export_ms")
         val LAST_VEKTORLOG_IMPORT_MS = longPreferencesKey("last_vektorlog_import_ms")
+        val LAST_FLIGHTLOG_IMPORT_MS = longPreferencesKey("last_flightlog_import_ms")
     }
 
     val settingsFlow: Flow<VitalLogSettings> = context.vitalLogDataStore.data.map { p ->
@@ -105,7 +107,8 @@ class SettingsRepository(private val context: Context) {
             healthConnectAutoSync = p[Keys.HEALTH_CONNECT_AUTO_SYNC] ?: true,
             lastHealthConnectSyncMs = p[Keys.LAST_HEALTH_CONNECT_SYNC_MS] ?: 0L,
             lastVaultExportMs = p[Keys.LAST_VAULT_EXPORT_MS] ?: 0L,
-            lastVektorLogImportMs = p[Keys.LAST_VEKTORLOG_IMPORT_MS] ?: 0L
+            lastVektorLogImportMs = p[Keys.LAST_VEKTORLOG_IMPORT_MS] ?: 0L,
+            lastFlightLogImportMs = p[Keys.LAST_FLIGHTLOG_IMPORT_MS] ?: 0L
         )
     }
 
@@ -194,5 +197,13 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun markVektorLogImported(nowMs: Long = System.currentTimeMillis()) {
         context.vitalLogDataStore.edit { it[Keys.LAST_VEKTORLOG_IMPORT_MS] = nowMs }
+    }
+
+    suspend fun markFlightLogImported(nowMs: Long = System.currentTimeMillis()) {
+        context.vitalLogDataStore.edit { it[Keys.LAST_FLIGHTLOG_IMPORT_MS] = nowMs }
+    }
+
+    suspend fun clearFlightLogImportTimestamp() {
+        context.vitalLogDataStore.edit { it[Keys.LAST_FLIGHTLOG_IMPORT_MS] = 0L }
     }
 }

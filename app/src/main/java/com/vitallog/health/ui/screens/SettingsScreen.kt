@@ -74,10 +74,13 @@ import com.vitallog.health.data.model.UnitSystem
 import com.vitallog.health.data.prefs.VitalLogSettings
 import com.vitallog.health.domain.AppSecurityLockEngine
 import com.vitallog.health.domain.ClinicalExportEngine
+import com.vitallog.health.domain.FlightLogParseOutcome
+import com.vitallog.health.domain.FlightLogSynergyEngine
 import com.vitallog.health.domain.MedicalVaultCryptoEngine
 import com.vitallog.health.domain.PassphraseStrength
 import com.vitallog.health.domain.VaultDecryptOutcome
 import com.vitallog.health.domain.VektorLogSynergyEngine
+import com.vitallog.health.ui.components.FlightLogSynergyCard
 import com.vitallog.health.ui.labelRes
 import com.vitallog.health.ui.securityAuditCheckLabelRes
 import com.vitallog.health.ui.theme.VitalColors
@@ -104,6 +107,9 @@ fun SettingsScreen(
 
     val settings by container.settingsRepository.settingsFlow.collectAsStateWithLifecycle(VitalLogSettings())
     val vaultItemsAsc by container.repository.vaultItemsAscFlow.collectAsStateWithLifecycle(emptyList())
+    val flightExposures by container.repository.flightExposuresFlow.collectAsStateWithLifecycle(emptyList())
+    val flightSynergy = remember(flightExposures) { FlightLogSynergyEngine.evaluate(flightExposures) }
+    val flightLogInstalled = remember { container.isFlightLogInstalled() }
 
     val zeroInternetVerified = remember { container.verifyZeroInternetPermission() }
     val chainValid = remember(vaultItemsAsc) { MedicalVaultCryptoEngine.verifyRecordChain(vaultItemsAsc).valid }
@@ -173,6 +179,39 @@ fun SettingsScreen(
                     )
                 } else {
                     snackbarHostState.showSnackbar("Unrecognized VektorLog backup format")
+                }
+            }
+        }
+    }
+
+    val flightLogFilePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val raw = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { stream ->
+                        MedicalVaultCryptoEngine.readBoundedVaultText(stream)
+                    }
+                }.getOrNull()
+            }
+            if (raw.isNullOrBlank()) {
+                snackbarHostState.showSnackbar(context.getString(R.string.flight_synergy_read_error))
+                return@launch
+            }
+            val outcome = withContext(Dispatchers.Default) { container.repository.importFlightLogJson(raw) }
+            when (outcome) {
+                is FlightLogParseOutcome.Success -> {
+                    runCatching { VitalLogGlanceWidget.refreshAll(context) }
+                    val rad12m = FlightLogSynergyEngine.computeRadiationLedger(outcome.flights).rolling12mMicroSv
+                    snackbarHostState.showSnackbar(
+                        context.getString(R.string.flight_synergy_imported_toast, outcome.flights.size, rad12m)
+                    )
+                }
+                is FlightLogParseOutcome.Failure -> {
+                    val errText = context.getString(outcome.error.labelRes())
+                    snackbarHostState.showSnackbar(context.getString(R.string.flight_synergy_parse_error, errText))
                 }
             }
         }
@@ -315,6 +354,36 @@ fun SettingsScreen(
                         }
                     }
                 }
+            }
+
+            // 2b. FlightLog Direct Offline Synergy
+            item {
+                FlightLogSynergyCard(
+                    summary = flightSynergy,
+                    flightLogInstalled = flightLogInstalled,
+                    lastImportMs = settings.lastFlightLogImportMs,
+                    onImportJson = { flightLogFilePicker.launch(arrayOf("application/json", "text/*", "*/*")) },
+                    onLoadDemo = {
+                        scope.launch {
+                            container.repository.importDemoFlightLog()
+                            runCatching { VitalLogGlanceWidget.refreshAll(context) }
+                            snackbarHostState.showSnackbar(context.getString(R.string.flight_synergy_demo_toast))
+                        }
+                    },
+                    onClear = {
+                        scope.launch {
+                            container.repository.clearFlightLogExposures()
+                            runCatching { VitalLogGlanceWidget.refreshAll(context) }
+                            snackbarHostState.showSnackbar(context.getString(R.string.flight_synergy_cleared_toast))
+                        }
+                    },
+                    onOpenFlightLog = {
+                        container.getFlightLogLaunchIntent()?.let { launch ->
+                            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            runCatching { context.startActivity(launch) }
+                        }
+                    }
+                )
             }
 
             // 3. AES-256-GCM Encrypted Medical Vault Backup

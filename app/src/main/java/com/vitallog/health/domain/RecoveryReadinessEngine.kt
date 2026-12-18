@@ -1,6 +1,7 @@
 package com.vitallog.health.domain
 
 import com.vitallog.health.data.local.ExternalLoadEntity
+import com.vitallog.health.data.local.FlightExposureEntity
 import com.vitallog.health.data.local.HrvSessionEntity
 import com.vitallog.health.data.local.SleepLogEntity
 import com.vitallog.health.data.local.VitalMeasurementEntity
@@ -30,7 +31,10 @@ data class PersonalBaselineSummary(
 data class SymptomWarningRadar(
     val warningActive: Boolean,
     val severityLevel: Int, // 0 = clear, 1 = watch, 2 = elevated alert
-    val triggers: List<String>
+    val triggers: List<String>,
+    val postFlightConfounderActive: Boolean = false,
+    val postFlightConfounder: PostFlightConfounderStatus? = null,
+    val confoundedByTravel: Boolean = false
 )
 
 data class ReadinessFactorScore(
@@ -56,7 +60,8 @@ data class VitalReadinessReport(
     val symptomRadar: SymptomWarningRadar,
     val coupling: LoadRecoveryCouplingAnalysis,
     val factors: List<ReadinessFactorScore>,
-    val hasEnoughData: Boolean
+    val hasEnoughData: Boolean,
+    val flightSynergy: FlightSynergySummary = FlightSynergySummary()
 )
 
 /**
@@ -79,7 +84,8 @@ object RecoveryReadinessEngine {
         targetSleepHours: Float = 7.75f,
         nowMs: Long = System.currentTimeMillis(),
         today: LocalDate = LocalDate.now(),
-        zoneId: ZoneId = ZoneId.systemDefault()
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        flightExposures: List<FlightExposureEntity> = emptyList()
     ): VitalReadinessReport {
         val cutoff60d = nowMs - 60L * DAY_MS
         val cutoff7d = nowMs - 7L * DAY_MS
@@ -158,6 +164,10 @@ object RecoveryReadinessEngine {
             baselineSampleDays = maxOf(hrv60.size, rhr60Values.size, sleep60Values.size)
         )
 
+        // FlightLog Aviation Physiology Synergy (cosmic radiation, circadian shift & 48h cabin hypoxia confounder)
+        val flightSynergy = FlightLogSynergyEngine.evaluate(flightExposures, nowMs = nowMs)
+        val postFlightConfounder = flightSynergy.postFlightConfounder
+
         // Symptom / Illness Early Warning Radar (multi-marker deviation check)
         val triggers = mutableListOf<String>()
         if (latestLn != null && hrvZ <= -1.25f) triggers.add("HRV_SUPPRESSED")
@@ -166,15 +176,24 @@ object RecoveryReadinessEngine {
         if (latestSpo2 != null && (latestSpo2 < 94.5f || latestSpo2 <= baseSpo2 - 2.5f)) triggers.add("SPO2_DROP")
         if (rolling7CvPct >= 10.5f && hrv7.size >= 4) triggers.add("HRV_UNSTABLE_CV")
 
-        val severity = when {
+        val rawSeverity = when {
             triggers.size >= 2 || (latestTemp != null && latestTemp >= 38.0f) || (latestSpo2 != null && latestSpo2 < 92f) -> 2
             triggers.size == 1 -> 1
             else -> 0
         }
+        val hasFeverOrCriticalHypoxia = ("TEMP_ELEVATED" in triggers) ||
+            (latestTemp != null && latestTemp >= 37.5f) ||
+            (latestSpo2 != null && latestSpo2 < 92f)
+        val confoundedByTravel = postFlightConfounder.active && triggers.isNotEmpty() && !hasFeverOrCriticalHypoxia
+        val severity = if (confoundedByTravel && rawSeverity == 2) 1 else rawSeverity
+
         val symptomRadar = SymptomWarningRadar(
             warningActive = severity > 0,
             severityLevel = severity,
-            triggers = triggers
+            triggers = triggers,
+            postFlightConfounderActive = postFlightConfounder.active,
+            postFlightConfounder = if (postFlightConfounder.active) postFlightConfounder else null,
+            confoundedByTravel = confoundedByTravel
         )
 
         // VektorLog External Load x Internal Recovery Coupling
@@ -327,7 +346,8 @@ object RecoveryReadinessEngine {
             symptomRadar = symptomRadar,
             coupling = coupling,
             factors = factors,
-            hasEnoughData = hasEnoughData
+            hasEnoughData = hasEnoughData,
+            flightSynergy = flightSynergy
         )
     }
 }

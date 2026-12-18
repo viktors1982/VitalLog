@@ -67,10 +67,12 @@ import com.vitallog.health.data.prefs.VitalLogSettings
 import com.vitallog.health.domain.ClinicalBiometricsEngine
 import com.vitallog.health.domain.ClinicalExportEngine
 import com.vitallog.health.domain.ExportDocument
+import com.vitallog.health.domain.FlightLogSynergyEngine
 import com.vitallog.health.domain.LabBiomarkerEngine
 import com.vitallog.health.domain.MedicalVaultCryptoEngine
 import com.vitallog.health.domain.RecoveryReadinessEngine
 import com.vitallog.health.domain.SleepAnalyticsEngine
+import com.vitallog.health.ui.components.CosmicRadiationLedgerCard
 import com.vitallog.health.ui.labelRes
 import com.vitallog.health.ui.theme.VitalColors
 import com.vitallog.health.util.FormatUtils
@@ -98,6 +100,7 @@ fun MedicalVaultScreen(
     val vitals by container.repository.vitalsFlow.collectAsStateWithLifecycle(emptyList())
     val sleepLogs by container.repository.sleepLogsFlow.collectAsStateWithLifecycle(emptyList())
     val loadDays by container.repository.externalLoadFlow.collectAsStateWithLifecycle(emptyList())
+    val flightExposures by container.repository.flightExposuresFlow.collectAsStateWithLifecycle(emptyList())
     val medications by container.repository.medicationsFlow.collectAsStateWithLifecycle(emptyList())
     val doseLogs by container.repository.doseLogsFlow.collectAsStateWithLifecycle(emptyList())
     val labResults by container.repository.labResultsFlow.collectAsStateWithLifecycle(emptyList())
@@ -120,6 +123,9 @@ fun MedicalVaultScreen(
     }
     val chainReport = remember(vaultItemsAsc) {
         MedicalVaultCryptoEngine.verifyRecordChain(vaultItemsAsc)
+    }
+    val flightSynergy = remember(flightExposures) {
+        FlightLogSynergyEngine.evaluate(flightExposures)
     }
 
     var dialog by remember { mutableStateOf(VaultDialog.NONE) }
@@ -233,10 +239,17 @@ fun MedicalVaultScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     OutlinedButton(onClick = {
-                        val readiness = RecoveryReadinessEngine.evaluate(hrvSessions, vitals, sleepLogs, loadDays, settings.targetSleepHours)
+                        val readiness = RecoveryReadinessEngine.evaluate(
+                            hrvSessions = hrvSessions,
+                            vitals = vitals,
+                            sleepLogs = sleepLogs,
+                            externalLoadDays = loadDays,
+                            targetSleepHours = settings.targetSleepHours,
+                            flightExposures = flightExposures
+                        )
                         val bp = ClinicalBiometricsEngine.summarizeBloodPressure(vitals)
                         val body = ClinicalBiometricsEngine.summarizeBodyMetrics(vitals, settings.userHeightCm, settings.userAge, settings.biologicalSex)
-                        val sleep = SleepAnalyticsEngine.summarize(sleepLogs, settings.targetSleepHours)
+                        val sleep = SleepAnalyticsEngine.summarize(sleepLogs, settings.targetSleepHours, activeJetLag = readiness.flightSynergy.circadianRecovery)
                         val doc = ClinicalExportEngine.exportPhysicianMarkdownReport(
                             readiness, bp, body, sleep, medications, evaluatedLabs, vaultItemsAsc, settings
                         )
@@ -259,6 +272,11 @@ fun MedicalVaultScreen(
                         Text(stringResource(R.string.vault_export_csv), fontSize = 11.sp)
                     }
                 }
+            }
+
+            // Ionizing Cosmic Radiation Exposure Ledger (FlightLog Synergy)
+            item {
+                CosmicRadiationLedgerCard(summary = flightSynergy)
             }
 
             // Medications & Adherence

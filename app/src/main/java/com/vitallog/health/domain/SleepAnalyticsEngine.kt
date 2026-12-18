@@ -23,7 +23,8 @@ data class SleepSummary(
     val bedtimeRegularityScore: Int,
     val nightsCount: Int,
     val optimalBedtimeHourMin: String = "23:00",
-    val caffeineCutoffHourMin: String = "15:00"
+    val caffeineCutoffHourMin: String = "15:00",
+    val activeJetLag: CircadianRecoveryStatus? = null
 )
 
 /**
@@ -69,7 +70,8 @@ object SleepAnalyticsEngine {
     fun summarize(
         logs: List<SleepLogEntity>,
         targetHours: Float = 7.75f,
-        zoneId: ZoneId = ZoneId.systemDefault()
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        activeJetLag: CircadianRecoveryStatus? = null
     ): SleepSummary? {
         if (logs.isEmpty()) return null
         val safeTargetHours = if (targetHours.isFinite()) targetHours.coerceIn(4f, 11f) else 7.75f
@@ -146,7 +148,8 @@ object SleepAnalyticsEngine {
             bedtimeRegularityScore = regularity,
             nightsCount = sorted.size,
             optimalBedtimeHourMin = formatClockMin(normalizedBedMin),
-            caffeineCutoffHourMin = formatClockMin(caffeineCutoffMin)
+            caffeineCutoffHourMin = formatClockMin(caffeineCutoffMin),
+            activeJetLag = activeJetLag?.takeIf { it.active }
         )
     }
 

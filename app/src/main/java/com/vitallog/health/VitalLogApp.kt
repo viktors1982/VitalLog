@@ -2,7 +2,9 @@ package com.vitallog.health
 
 import android.app.Application
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import com.vitallog.health.data.ble.BleMedicalManager
 import com.vitallog.health.data.healthconnect.HealthConnectManager
 import com.vitallog.health.data.local.AndroidKeyStoreVaultFieldCipher
@@ -102,6 +104,35 @@ class VitalLogContainer(private val appContext: Context) {
             val requested = info.requestedPermissions?.toList().orEmpty()
             "android.permission.INTERNET" !in requested
         }.getOrDefault(true)
+    }
+
+    /**
+     * Checks locally (via `<queries>` in AndroidManifest.xml) whether FlightLog release or debug is installed.
+     */
+    @Suppress("DEPRECATION")
+    fun isFlightLogInstalled(): Boolean {
+        val pm = appContext.packageManager
+        val packages = listOf("com.flightlog.aviation", "com.flightlog.aviation.debug")
+        return packages.any { pkg ->
+            runCatching {
+                if (pm.getLaunchIntentForPackage(pkg) != null) {
+                    true
+                } else {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0))
+                    } else {
+                        pm.getPackageInfo(pkg, 0)
+                    }
+                    true
+                }
+            }.getOrDefault(false)
+        }
+    }
+
+    fun getFlightLogLaunchIntent(): Intent? {
+        val pm = appContext.packageManager
+        return pm.getLaunchIntentForPackage("com.flightlog.aviation")
+            ?: pm.getLaunchIntentForPackage("com.flightlog.aviation.debug")
     }
 }
 

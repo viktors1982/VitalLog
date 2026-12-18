@@ -54,8 +54,10 @@ import com.vitallog.health.data.model.UnitSystem
 import com.vitallog.health.data.model.VitalType
 import com.vitallog.health.data.prefs.VitalLogSettings
 import com.vitallog.health.domain.ClinicalBiometricsEngine
+import com.vitallog.health.domain.FlightLogSynergyEngine
 import com.vitallog.health.domain.SleepAnalyticsEngine
 import com.vitallog.health.ui.bmiCategoryLabelRes
+import com.vitallog.health.ui.components.CircadianJetLagPill
 import com.vitallog.health.ui.components.DualLineTrendCanvas
 import com.vitallog.health.ui.components.SleepStageStackedChart
 import com.vitallog.health.ui.fitnessTierLabelRes
@@ -86,6 +88,10 @@ fun VitalsTrendsScreen(
     val vitals by container.repository.vitalsFlow.collectAsStateWithLifecycle(emptyList())
     val sleepLogs by container.repository.sleepLogsFlow.collectAsStateWithLifecycle(emptyList())
     val loadDays by container.repository.externalLoadFlow.collectAsStateWithLifecycle(emptyList())
+    val flightExposures by container.repository.flightExposuresFlow.collectAsStateWithLifecycle(emptyList())
+    val flightSynergy = remember(flightExposures) {
+        FlightLogSynergyEngine.evaluate(flightExposures)
+    }
 
     val effectiveRhr = remember(vitals, hrvSessions) {
         vitals.firstOrNull { it.type == VitalType.RESTING_HR && it.primaryValue > 0f }?.primaryValue
@@ -112,8 +118,12 @@ fun VitalsTrendsScreen(
             settings.biologicalSex
         )
     }
-    val sleepSummary = remember(sleepLogs, settings.targetSleepHours) {
-        SleepAnalyticsEngine.summarize(sleepLogs, settings.targetSleepHours)
+    val sleepSummary = remember(sleepLogs, settings.targetSleepHours, flightSynergy.circadianRecovery) {
+        SleepAnalyticsEngine.summarize(
+            logs = sleepLogs,
+            targetHours = settings.targetSleepHours,
+            activeJetLag = flightSynergy.circadianRecovery
+        )
     }
 
     val bpReadings = remember(vitals) { vitals.filter { it.type == VitalType.BLOOD_PRESSURE } }
@@ -554,8 +564,14 @@ fun VitalsTrendsScreen(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = VitalColors.Cyan
                                 )
+                                sleepSummary.activeJetLag?.let { jetLag ->
+                                    CircadianJetLagPill(jetLag = jetLag, showGuidanceTip = true)
+                                }
                                 SleepStageStackedChart(nights = sleepLogs)
                             } else {
+                                if (flightSynergy.circadianRecovery.active) {
+                                    CircadianJetLagPill(jetLag = flightSynergy.circadianRecovery, showGuidanceTip = true)
+                                }
                                 Text(stringResource(R.string.status_no_data), color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }

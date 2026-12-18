@@ -202,3 +202,21 @@ interface MedicalVaultDao {
     @Query("DELETE FROM medical_vault_items")
     suspend fun deleteAll()
 }
+
+@Dao
+interface FlightExposureDao {
+    @Query("SELECT * FROM flight_exposures ORDER BY endTimeMs DESC")
+    fun observeAll(): Flow<List<FlightExposureEntity>>
+
+    @Query("SELECT * FROM flight_exposures ORDER BY endTimeMs DESC")
+    suspend fun getAll(): List<FlightExposureEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(flights: List<FlightExposureEntity>)
+
+    @Query("DELETE FROM flight_exposures WHERE source = :source")
+    suspend fun deleteBySource(source: com.vitallog.health.data.model.DataSourceType)
+
+    @Query("DELETE FROM flight_exposures")
+    suspend fun deleteAll()
+}

@@ -1,8 +1,11 @@
 package com.vitallog.health.ui.screens
 
 import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -20,8 +23,10 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Flight
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.MonitorHeart
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Button
@@ -31,6 +36,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,10 +58,16 @@ import com.vitallog.health.R
 import com.vitallog.health.VitalLogContainer
 import com.vitallog.health.data.prefs.VitalLogSettings
 import com.vitallog.health.domain.ClinicalBiometricsEngine
+import com.vitallog.health.domain.FlightLogParseOutcome
+import com.vitallog.health.domain.FlightLogSynergyEngine
+import com.vitallog.health.domain.MedicalVaultCryptoEngine
 import com.vitallog.health.domain.RecoveryReadinessEngine
 import com.vitallog.health.ui.components.CouplingQuadrantCanvas
 import com.vitallog.health.ui.components.DualLineTrendCanvas
+import com.vitallog.health.ui.components.FlightLogSynergyCard
 import com.vitallog.health.ui.components.ReadinessRingGauge
+import com.vitallog.health.ui.components.formatCabinStressDetail
+import com.vitallog.health.ui.components.formatSignedTzHours
 import com.vitallog.health.ui.fitnessTierLabelRes
 import com.vitallog.health.ui.labelRes
 import com.vitallog.health.ui.readinessFactorLabelRes
@@ -62,7 +75,9 @@ import com.vitallog.health.ui.symptomTriggerLabelRes
 import com.vitallog.health.ui.theme.VitalColors
 import com.vitallog.health.util.FormatUtils
 import com.vitallog.health.widget.VitalLogGlanceWidget
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 @Composable
@@ -75,19 +90,56 @@ fun ReadinessScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
     val settings by container.settingsRepository.settingsFlow.collectAsStateWithLifecycle(VitalLogSettings())
     val hrvSessions by container.repository.hrvSessionsFlow.collectAsStateWithLifecycle(emptyList())
     val vitals by container.repository.vitalsFlow.collectAsStateWithLifecycle(emptyList())
     val sleepLogs by container.repository.sleepLogsFlow.collectAsStateWithLifecycle(emptyList())
     val loadDays by container.repository.externalLoadFlow.collectAsStateWithLifecycle(emptyList())
+    val flightExposures by container.repository.flightExposuresFlow.collectAsStateWithLifecycle(emptyList())
+    val flightLogInstalled = remember { container.isFlightLogInstalled() }
 
-    val report = remember(hrvSessions, vitals, sleepLogs, loadDays, settings.targetSleepHours) {
+    val flightLogFilePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val raw = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { stream ->
+                        MedicalVaultCryptoEngine.readBoundedVaultText(stream)
+                    }
+                }.getOrNull()
+            }
+            if (raw.isNullOrBlank()) {
+                snackbarHostState.showSnackbar(context.getString(R.string.flight_synergy_read_error))
+                return@launch
+            }
+            val outcome = withContext(Dispatchers.Default) { container.repository.importFlightLogJson(raw) }
+            when (outcome) {
+                is FlightLogParseOutcome.Success -> {
+                    runCatching { VitalLogGlanceWidget.refreshAll(context) }
+                    val rad12m = FlightLogSynergyEngine.computeRadiationLedger(outcome.flights).rolling12mMicroSv
+                    snackbarHostState.showSnackbar(
+                        context.getString(R.string.flight_synergy_imported_toast, outcome.flights.size, rad12m)
+                    )
+                }
+                is FlightLogParseOutcome.Failure -> {
+                    val errText = context.getString(outcome.error.labelRes())
+                    snackbarHostState.showSnackbar(context.getString(R.string.flight_synergy_parse_error, errText))
+                }
+            }
+        }
+    }
+
+    val report = remember(hrvSessions, vitals, sleepLogs, loadDays, flightExposures, settings.targetSleepHours) {
         RecoveryReadinessEngine.evaluate(
             hrvSessions = hrvSessions,
             vitals = vitals,
             sleepLogs = sleepLogs,
             externalLoadDays = loadDays,
-            targetSleepHours = settings.targetSleepHours
+            targetSleepHours = settings.targetSleepHours,
+            flightExposures = flightExposures
         )
     }
 
@@ -102,11 +154,12 @@ fun ReadinessScreen(
     val tierColor = VitalColors.forReadiness(report.tier)
     val couplingColor = VitalColors.forCoupling(report.coupling.quadrant)
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
+    Box(modifier = modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -178,6 +231,38 @@ fun ReadinessScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (report.flightSynergy.circadianRecovery.active) {
+                            val jl = report.flightSynergy.circadianRecovery
+                            Spacer(Modifier.height(8.dp))
+                            Surface(
+                                color = VitalColors.Violet.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, VitalColors.Violet.copy(alpha = 0.45f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(Icons.Filled.Public, null, tint = VitalColors.Violet, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = stringResource(
+                                            R.string.flight_jetlag_active_detail,
+                                            jl.flightRoute,
+                                            formatSignedTzHours(jl.timezoneDeltaHours),
+                                            stringResource(jl.direction.labelRes()),
+                                            jl.remainingDays,
+                                            jl.estimatedPhaseLagHours
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+
                         Spacer(Modifier.height(12.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Button(onClick = onNavigateToHrvLab, modifier = Modifier.weight(1f)) {
@@ -217,6 +302,38 @@ fun ReadinessScreen(
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
+                            }
+                        }
+
+                        if (report.flightSynergy.circadianRecovery.active) {
+                            val jl = report.flightSynergy.circadianRecovery
+                            Spacer(Modifier.height(8.dp))
+                            Surface(
+                                color = VitalColors.Violet.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, VitalColors.Violet.copy(alpha = 0.45f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(Icons.Filled.Public, null, tint = VitalColors.Violet, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = stringResource(
+                                            R.string.flight_jetlag_active_detail,
+                                            jl.flightRoute,
+                                            formatSignedTzHours(jl.timezoneDeltaHours),
+                                            stringResource(jl.direction.labelRes()),
+                                            jl.remainingDays,
+                                            jl.estimatedPhaseLagHours
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
                             }
                         }
 
@@ -272,42 +389,88 @@ fun ReadinessScreen(
 
         // Illness / Stress Early Warning Radar
         item {
-            val radarColor = when (report.symptomRadar.severityLevel) {
-                2 -> VitalColors.Coral
-                1 -> VitalColors.Amber
+            val radar = report.symptomRadar
+            val radarColor = when {
+                radar.severityLevel == 2 -> VitalColors.Coral
+                radar.severityLevel == 1 -> VitalColors.Amber
+                radar.postFlightConfounderActive -> VitalColors.Sky
                 else -> VitalColors.Emerald
             }
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                 border = BorderStroke(1.dp, radarColor.copy(alpha = 0.45f))
             ) {
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth().padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        imageVector = if (report.symptomRadar.warningActive) Icons.Filled.WarningAmber else Icons.Filled.CheckCircle,
-                        contentDescription = null,
-                        tint = radarColor,
-                        modifier = Modifier.size(26.dp)
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.readiness_symptom_radar),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = if (radar.warningActive) Icons.Filled.WarningAmber else Icons.Filled.CheckCircle,
+                            contentDescription = null,
+                            tint = radarColor,
+                            modifier = Modifier.size(26.dp)
                         )
-                        val localizedTriggers = if (report.symptomRadar.warningActive) {
-                            report.symptomRadar.triggers.map { stringResource(symptomTriggerLabelRes(it)) }.joinToString(" · ")
-                        } else {
-                            stringResource(R.string.readiness_symptom_clear)
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.readiness_symptom_radar),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            val localizedTriggers = if (radar.warningActive) {
+                                radar.triggers.map { stringResource(symptomTriggerLabelRes(it)) }.joinToString(" · ")
+                            } else {
+                                stringResource(R.string.readiness_symptom_clear)
+                            }
+                            Text(
+                                text = localizedTriggers,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (radar.warningActive) radarColor else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
-                        Text(
-                            text = localizedTriggers,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (report.symptomRadar.warningActive) radarColor else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    }
+
+                    radar.postFlightConfounder?.let { cf ->
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = VitalColors.Amber.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, VitalColors.Amber.copy(alpha = 0.5f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Filled.Flight, null, tint = VitalColors.Amber, modifier = Modifier.size(14.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.flight_confounder_badge),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = VitalColors.Amber
+                                    )
+                                }
+                                Text(
+                                    text = if (radar.confoundedByTravel) {
+                                        stringResource(R.string.flight_confounder_radar_note, cf.flightRoute, cf.hoursSinceLanding)
+                                    } else {
+                                        stringResource(
+                                            R.string.flight_confounder_radar_context,
+                                            cf.flightRoute,
+                                            cf.hoursSinceLanding,
+                                            formatCabinStressDetail(cf)
+                                        )
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -416,6 +579,36 @@ fun ReadinessScreen(
             }
         }
 
+        // Direct FlightLog Offline Aviation × Physiology Synergy Card
+        item {
+            FlightLogSynergyCard(
+                summary = report.flightSynergy,
+                flightLogInstalled = flightLogInstalled,
+                lastImportMs = settings.lastFlightLogImportMs,
+                onImportJson = { flightLogFilePicker.launch(arrayOf("application/json", "text/*", "*/*")) },
+                onLoadDemo = {
+                    scope.launch {
+                        container.repository.importDemoFlightLog()
+                        runCatching { VitalLogGlanceWidget.refreshAll(context) }
+                        snackbarHostState.showSnackbar(context.getString(R.string.flight_synergy_demo_toast))
+                    }
+                },
+                onClear = {
+                    scope.launch {
+                        container.repository.clearFlightLogExposures()
+                        runCatching { VitalLogGlanceWidget.refreshAll(context) }
+                        snackbarHostState.showSnackbar(context.getString(R.string.flight_synergy_cleared_toast))
+                    }
+                },
+                onOpenFlightLog = {
+                    container.getFlightLogLaunchIntent()?.let { launch ->
+                        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        runCatching { context.startActivity(launch) }
+                    }
+                }
+            )
+        }
+
         // 14-day HRV Sparkline
         if (hrvSparkline.size >= 2) {
             item {
@@ -519,6 +712,11 @@ fun ReadinessScreen(
                 }
             }
         }
+        }
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
     }
 }
 

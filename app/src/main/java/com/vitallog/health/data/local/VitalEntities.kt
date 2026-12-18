@@ -176,3 +176,28 @@ data class MedicalVaultItemEntity(
     val previousHashSha256: String = "",
     val recordHashSha256: String = ""
 )
+
+@Entity(
+    tableName = "flight_exposures",
+    indices = [
+        Index(value = ["endTimeMs"]),
+        Index(value = ["flightKey"], unique = true)
+    ]
+)
+data class FlightExposureEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val flightKey: String,
+    val startTimeMs: Long,
+    val endTimeMs: Long,
+    val originIata: String = "",
+    val destIata: String = "",
+    val aircraftCode: String = "",
+    val distanceFlownM: Double = 0.0,
+    val maxCabinAltitudeM: Double = 0.0,
+    val minCabinPressureHpa: Double = 0.0,
+    val cosmicDoseMicroSv: Double = 0.0,
+    val timezoneDeltaHours: Double = 0.0,
+    val maxTurbulenceG: Float = 1.0f,
+    val source: DataSourceType = DataSourceType.FLIGHTLOG_IMPORT,
+    val importedAtMs: Long = 0L
+)

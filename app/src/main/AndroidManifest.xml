@@ -58,6 +58,9 @@
         <!-- Direct local synergy launcher for VektorLog (external GPS/CTL/ATL load) -->
         <package android:name="com.vektorlog.gps" />
         <package android:name="com.vektorlog.gps.debug" />
+        <!-- Direct local synergy bridge for FlightLog (cabin altitude, cosmic radiation & jet-lag) -->
+        <package android:name="com.flightlog.aviation" />
+        <package android:name="com.flightlog.aviation.debug" />
         <!-- LogHub suite auto-updater intent (no INTERNET permission required in VitalLog) -->
         <intent>
             <action android:name="com.loghub.suite.ACTION_CHECK_UPDATES" />
