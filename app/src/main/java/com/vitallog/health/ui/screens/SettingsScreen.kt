@@ -81,6 +81,7 @@ import com.vitallog.health.domain.PassphraseStrength
 import com.vitallog.health.domain.VaultDecryptOutcome
 import com.vitallog.health.domain.VektorLogSynergyEngine
 import com.vitallog.health.ui.components.FlightLogSynergyCard
+import com.vitallog.health.ui.components.rememberResumeTick
 import com.vitallog.health.ui.labelRes
 import com.vitallog.health.ui.securityAuditCheckLabelRes
 import com.vitallog.health.ui.theme.VitalColors
@@ -108,8 +109,9 @@ fun SettingsScreen(
     val settings by container.settingsRepository.settingsFlow.collectAsStateWithLifecycle(VitalLogSettings())
     val vaultItemsAsc by container.repository.vaultItemsAscFlow.collectAsStateWithLifecycle(emptyList())
     val flightExposures by container.repository.flightExposuresFlow.collectAsStateWithLifecycle(emptyList())
-    val flightSynergy = remember(flightExposures) { FlightLogSynergyEngine.evaluate(flightExposures) }
-    val flightLogInstalled = remember { container.isFlightLogInstalled() }
+    val resumeTick = rememberResumeTick()
+    val flightSynergy = remember(flightExposures, resumeTick) { FlightLogSynergyEngine.evaluate(flightExposures) }
+    val flightLogInstalled = remember(resumeTick) { container.isFlightLogInstalled() }
 
     val zeroInternetVerified = remember { container.verifyZeroInternetPermission() }
     val chainValid = remember(vaultItemsAsc) { MedicalVaultCryptoEngine.verifyRecordChain(vaultItemsAsc).valid }
@@ -196,7 +198,7 @@ fun SettingsScreen(
                     }
                 }.getOrNull()
             }
-            if (raw.isNullOrBlank()) {
+            if (raw == null) {
                 snackbarHostState.showSnackbar(context.getString(R.string.flight_synergy_read_error))
                 return@launch
             }
@@ -204,9 +206,15 @@ fun SettingsScreen(
             when (outcome) {
                 is FlightLogParseOutcome.Success -> {
                     runCatching { VitalLogGlanceWidget.refreshAll(context) }
-                    val rad12m = FlightLogSynergyEngine.computeRadiationLedger(outcome.flights).rolling12mMicroSv
+                    val rad12m = outcome.persistedRolling12mMicroSv
+                        ?: FlightLogSynergyEngine.computeRadiationLedger(outcome.flights).rolling12mMicroSv
                     snackbarHostState.showSnackbar(
-                        context.getString(R.string.flight_synergy_imported_toast, outcome.flights.size, rad12m)
+                        context.resources.getQuantityString(
+                            R.plurals.flight_synergy_imported_toast,
+                            outcome.flights.size,
+                            outcome.flights.size,
+                            rad12m
+                        )
                     )
                 }
                 is FlightLogParseOutcome.Failure -> {
@@ -362,6 +370,7 @@ fun SettingsScreen(
                     summary = flightSynergy,
                     flightLogInstalled = flightLogInstalled,
                     lastImportMs = settings.lastFlightLogImportMs,
+                    unitSystem = settings.unitSystem,
                     onImportJson = { flightLogFilePicker.launch(arrayOf("application/json", "text/*", "*/*")) },
                     onLoadDemo = {
                         scope.launch {

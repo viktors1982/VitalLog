@@ -270,7 +270,11 @@
     <string name="flight_synergy_clear_btn">Notīrīt</string>
     <string name="flight_synergy_empty_hint">Importē lokālu FlightLogBackup JSON kopiju (0 internets) vai ielādē 3 lidojumu demo, lai sekotu kosmiskajai radiācijai, cirkadiānajai atjaunošanai un 48h kabīnes augstuma efektam.</string>
     <string name="flight_synergy_last_import">Pēdējais FlightLog imports: %1$s</string>
-    <string name="flight_synergy_imported_toast">FlightLog importēts: %1$d lidojumi · 12m %2$.1f µSv</string>
+    <plurals name="flight_synergy_imported_toast">
+        <item quantity="zero">FlightLog importēts: %1$d lidojumu · 12m %2$.1f µSv</item>
+        <item quantity="one">FlightLog importēts: %1$d lidojums · 12m %2$.1f µSv</item>
+        <item quantity="other">FlightLog importēts: %1$d lidojumi · 12m %2$.1f µSv</item>
+    </plurals>
     <string name="flight_synergy_demo_toast">Demo lidojumi ielādēti: RIX→LHR, LHR→JFK, RIX→NRT</string>
     <string name="flight_synergy_cleared_toast">Importētie FlightLog dati notīrīti</string>
     <string name="flight_synergy_read_error">Neizdevās nolasīt FlightLog JSON failu (vai pārsniedz 32 MB)</string>
@@ -283,7 +287,11 @@
     <string name="flight_err_no_valid_flights">Netika atrasti derīgi lidojumu ieraksti</string>
     <string name="flight_radiation_title">Jonizējošās kosmiskās radiācijas uzskaite</string>
     <string name="flight_radiation_12m_value">12m: %1$.1f µSv (%2$.3f mSv)</string>
-    <string name="flight_radiation_lifetime">Kopā: %1$.1f µSv (%2$.3f mSv) · %3$d lidojumi</string>
+    <plurals name="flight_radiation_lifetime">
+        <item quantity="zero">Kopā: %1$.1f µSv (%2$.3f mSv) · %3$d lidojumu</item>
+        <item quantity="one">Kopā: %1$.1f µSv (%2$.3f mSv) · %3$d lidojums</item>
+        <item quantity="other">Kopā: %1$.1f µSv (%2$.3f mSv) · %3$d lidojumi</item>
+    </plurals>
     <string name="flight_radiation_icrp_ref">ICRP iedzīv. 1,0 mSv/g (%1$.1f%%) · Apkalpe 20 mSv/g (%2$.2f%%)</string>
     <string name="flight_rad_tier_none">Nav datu</string>
     <string name="flight_rad_tier_low">Zema (&lt;25% ICRP)</string>
@@ -301,8 +309,11 @@
     <string name="flight_jetlag_west_tip">Meklē pēcpusdienas dienasgaismu un izvairies no spilgtas agrā rīta gaismas, lai nobīdītu miega fāzi.</string>
     <string name="flight_confounder_badge">Nesens lidojums / kabīnes augstuma stress</string>
     <string name="flight_confounder_clear">Nav nesena lidojuma hipoksijas faktora (48h logs tīrs)</string>
-    <string name="flight_confounder_detail">%1$s nosēdās pirms %2$.0fh · %3$s (atlikušas %4$.0fh no 48h)</string>
-    <string name="flight_confounder_radar_note">Aktīvs ietekmējošais faktors (%1$s, pirms %2$.0fh): HRV kritums vai augstāks RHR var būt kabīnes hipoksijas/ceļojuma stresa, nevis akūtas slimības dēļ.</string>
-    <string name="flight_confounder_radar_context">Nesens lidojums / kabīnes augstuma stress (%1$s · pirms %2$.0fh · %3$s)</string>
+    <string name="flight_cabin_alt_metric">%1$.0fm kabīne</string>
+    <string name="flight_cabin_alt_imperial">%1$.0f ft kabīne</string>
+    <string name="flight_confounder_window_fallback">48h logs</string>
+    <string name="flight_confounder_detail">%1$s nosēdās pirms %2$dh · %3$s (atlikušas %4$dh no 48h)</string>
+    <string name="flight_confounder_radar_note">Aktīvs ietekmējošais faktors (%1$s, pirms %2$dh): HRV kritums vai augstāks RHR var būt kabīnes hipoksijas/ceļojuma stresa, nevis akūtas slimības dēļ.</string>
+    <string name="flight_confounder_radar_context">Nesens lidojums / kabīnes augstuma stress (%1$s · pirms %2$dh · %3$s)</string>
     <string name="flight_recent_flights_header">Nesenie importētie lidojumi</string>
 </resources>

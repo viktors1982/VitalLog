@@ -73,6 +73,7 @@ import com.vitallog.health.domain.MedicalVaultCryptoEngine
 import com.vitallog.health.domain.RecoveryReadinessEngine
 import com.vitallog.health.domain.SleepAnalyticsEngine
 import com.vitallog.health.ui.components.CosmicRadiationLedgerCard
+import com.vitallog.health.ui.components.rememberResumeTick
 import com.vitallog.health.ui.labelRes
 import com.vitallog.health.ui.theme.VitalColors
 import com.vitallog.health.util.FormatUtils
@@ -124,7 +125,8 @@ fun MedicalVaultScreen(
     val chainReport = remember(vaultItemsAsc) {
         MedicalVaultCryptoEngine.verifyRecordChain(vaultItemsAsc)
     }
-    val flightSynergy = remember(flightExposures) {
+    val resumeTick = rememberResumeTick()
+    val flightSynergy = remember(flightExposures, resumeTick) {
         FlightLogSynergyEngine.evaluate(flightExposures)
     }
 

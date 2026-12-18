@@ -68,6 +68,7 @@ import com.vitallog.health.ui.components.FlightLogSynergyCard
 import com.vitallog.health.ui.components.ReadinessRingGauge
 import com.vitallog.health.ui.components.formatCabinStressDetail
 import com.vitallog.health.ui.components.formatSignedTzHours
+import com.vitallog.health.ui.components.rememberResumeTick
 import com.vitallog.health.ui.fitnessTierLabelRes
 import com.vitallog.health.ui.labelRes
 import com.vitallog.health.ui.readinessFactorLabelRes
@@ -97,7 +98,8 @@ fun ReadinessScreen(
     val sleepLogs by container.repository.sleepLogsFlow.collectAsStateWithLifecycle(emptyList())
     val loadDays by container.repository.externalLoadFlow.collectAsStateWithLifecycle(emptyList())
     val flightExposures by container.repository.flightExposuresFlow.collectAsStateWithLifecycle(emptyList())
-    val flightLogInstalled = remember { container.isFlightLogInstalled() }
+    val resumeTick = rememberResumeTick()
+    val flightLogInstalled = remember(resumeTick) { container.isFlightLogInstalled() }
 
     val flightLogFilePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -111,7 +113,7 @@ fun ReadinessScreen(
                     }
                 }.getOrNull()
             }
-            if (raw.isNullOrBlank()) {
+            if (raw == null) {
                 snackbarHostState.showSnackbar(context.getString(R.string.flight_synergy_read_error))
                 return@launch
             }
@@ -119,9 +121,15 @@ fun ReadinessScreen(
             when (outcome) {
                 is FlightLogParseOutcome.Success -> {
                     runCatching { VitalLogGlanceWidget.refreshAll(context) }
-                    val rad12m = FlightLogSynergyEngine.computeRadiationLedger(outcome.flights).rolling12mMicroSv
+                    val rad12m = outcome.persistedRolling12mMicroSv
+                        ?: FlightLogSynergyEngine.computeRadiationLedger(outcome.flights).rolling12mMicroSv
                     snackbarHostState.showSnackbar(
-                        context.getString(R.string.flight_synergy_imported_toast, outcome.flights.size, rad12m)
+                        context.resources.getQuantityString(
+                            R.plurals.flight_synergy_imported_toast,
+                            outcome.flights.size,
+                            outcome.flights.size,
+                            rad12m
+                        )
                     )
                 }
                 is FlightLogParseOutcome.Failure -> {
@@ -132,7 +140,7 @@ fun ReadinessScreen(
         }
     }
 
-    val report = remember(hrvSessions, vitals, sleepLogs, loadDays, flightExposures, settings.targetSleepHours) {
+    val report = remember(hrvSessions, vitals, sleepLogs, loadDays, flightExposures, settings.targetSleepHours, resumeTick) {
         RecoveryReadinessEngine.evaluate(
             hrvSessions = hrvSessions,
             vitals = vitals,
@@ -455,15 +463,16 @@ fun ReadinessScreen(
                                         color = VitalColors.Amber
                                     )
                                 }
+                                val (elapsedH, _) = FlightLogSynergyEngine.complementaryConfounderHours(cf.hoursSinceLanding)
                                 Text(
                                     text = if (radar.confoundedByTravel) {
-                                        stringResource(R.string.flight_confounder_radar_note, cf.flightRoute, cf.hoursSinceLanding)
+                                        stringResource(R.string.flight_confounder_radar_note, cf.flightRoute, elapsedH)
                                     } else {
                                         stringResource(
                                             R.string.flight_confounder_radar_context,
                                             cf.flightRoute,
-                                            cf.hoursSinceLanding,
-                                            formatCabinStressDetail(cf)
+                                            elapsedH,
+                                            formatCabinStressDetail(cf, settings.unitSystem)
                                         )
                                     },
                                     style = MaterialTheme.typography.labelSmall,
@@ -585,6 +594,7 @@ fun ReadinessScreen(
                 summary = report.flightSynergy,
                 flightLogInstalled = flightLogInstalled,
                 lastImportMs = settings.lastFlightLogImportMs,
+                unitSystem = settings.unitSystem,
                 onImportJson = { flightLogFilePicker.launch(arrayOf("application/json", "text/*", "*/*")) },
                 onLoadDemo = {
                     scope.launch {

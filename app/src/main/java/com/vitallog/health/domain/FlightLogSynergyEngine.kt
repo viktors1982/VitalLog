@@ -23,7 +23,8 @@ sealed interface FlightLogParseOutcome {
     data class Success(
         val flights: List<FlightExposureEntity>,
         val skippedInvalidCount: Int = 0,
-        val exportedAtUtc: String = ""
+        val exportedAtUtc: String = "",
+        val persistedRolling12mMicroSv: Double? = null
     ) : FlightLogParseOutcome
 
     data class Failure(
@@ -123,6 +124,8 @@ object FlightLogSynergyEngine {
     const val CONFOUNDER_WINDOW_HOURS = 48L
     const val CONFOUNDER_CABIN_ALT_THRESHOLD_M = 1500.0
     const val CONFOUNDER_CABIN_PRESSURE_THRESHOLD_HPA = 850.0
+    const val MIN_PLAUSIBLE_CABIN_PRESSURE_HPA = 100.0
+    const val MAX_PLAUSIBLE_CABIN_PRESSURE_HPA = 1200.0
     const val CONFOUNDER_MIN_DURATION_MS = 2L * 3_600_000L
 
     private const val HOUR_MS = 3_600_000L
@@ -165,11 +168,11 @@ object FlightLogSynergyEngine {
         }
 
         if (root.has("version") && !root.isNull("version")) {
-            val version = root.optInt("version", -1)
+            val version = parseExactInt(root.opt("version"))
             if (version != SUPPORTED_VERSION) {
                 return FlightLogParseOutcome.Failure(
                     FlightLogParseError.UNSUPPORTED_VERSION,
-                    "Unsupported FlightLogBackup version '$version' (supported: v$SUPPORTED_VERSION)."
+                    "Unsupported FlightLogBackup version '${root.opt("version")}' (supported: v$SUPPORTED_VERSION)."
                 )
             }
         }
@@ -209,7 +212,9 @@ object FlightLogSynergyEngine {
                     val ca = safeOptDouble(po, "ca", 0.0)
                     if (ca > maxPointCabinAlt) maxPointCabinAlt = ca
                     val cp = safeOptDouble(po, "cp", 0.0)
-                    if (cp > 100.0 && (minPointCabinHpa == 0.0 || cp < minPointCabinHpa)) {
+                    if (cp in MIN_PLAUSIBLE_CABIN_PRESSURE_HPA..MAX_PLAUSIBLE_CABIN_PRESSURE_HPA &&
+                        (minPointCabinHpa == 0.0 || cp < minPointCabinHpa)
+                    ) {
                         minPointCabinHpa = cp
                     }
                     val vg = safeOptDouble(po, "vg", 0.0)
@@ -228,11 +233,12 @@ object FlightLogSynergyEngine {
             }
 
             val scheduledMin = safeOptInt(fo, "scheduledDurationMin", 0).coerceIn(0, 48 * 60)
+            val scheduledDurationMs = scheduledMin * 60_000L
             val rawEndMs = safeOptLong(fo, "endTimeMs", 0L)
             val endTimeMs = when {
                 rawEndMs >= startTimeMs && rawEndMs > 0L -> rawEndMs
                 maxPointTs >= startTimeMs && maxPointTs > 0L -> maxPointTs
-                scheduledMin > 0 -> startTimeMs + scheduledMin * 60_000L
+                scheduledMin > 0 && startTimeMs <= Long.MAX_VALUE - scheduledDurationMs -> startTimeMs + scheduledDurationMs
                 else -> startTimeMs
             }
 
@@ -249,8 +255,10 @@ object FlightLogSynergyEngine {
                 .coerceIn(0.0, 15_000.0)
 
             val rawCabinHpa = safeOptDouble(fo, "minCabinPressureHpa", 0.0)
-            val minCabinPressureHpa = (if (rawCabinHpa > 0.0) rawCabinHpa else minPointCabinHpa)
-                .coerceIn(0.0, 1200.0)
+            val validTopLevelHpa = rawCabinHpa.takeIf {
+                it in MIN_PLAUSIBLE_CABIN_PRESSURE_HPA..MAX_PLAUSIBLE_CABIN_PRESSURE_HPA
+            } ?: 0.0
+            val minCabinPressureHpa = if (validTopLevelHpa > 0.0) validTopLevelHpa else minPointCabinHpa
 
             val cosmicDoseMicroSv = safeOptDouble(fo, "cosmicDoseMicroSv", 0.0)
                 .coerceIn(0.0, 50_000.0)
@@ -399,17 +407,34 @@ object FlightLogSynergyEngine {
         flights: List<FlightExposureEntity>,
         nowMs: Long = System.currentTimeMillis()
     ): CircadianRecoveryStatus {
-        val latestActiveShifting = flights
+        val landedShiftingDesc = flights
             .filter { f ->
-                if (f.endTimeMs !in 1L..nowMs) return@filter false
-                if (!f.timezoneDeltaHours.isFinite()) return@filter false
-                val totalDays = computeCircadianWindowDays(f.timezoneDeltaHours)
-                if (totalDays <= 0.0) return@filter false
-                val elapsedDays = (nowMs - f.endTimeMs).toDouble() / DAY_MS
-                elapsedDays < totalDays
+                f.endTimeMs in 1L..nowMs &&
+                    f.timezoneDeltaHours.isFinite() &&
+                    computeCircadianWindowDays(f.timezoneDeltaHours) > 0.0
             }
-            .maxByOrNull { it.endTimeMs }
-            ?: return CircadianRecoveryStatus()
+            .sortedByDescending { it.endTimeMs }
+
+        val latestShifting = landedShiftingDesc.firstOrNull() ?: return CircadianRecoveryStatus()
+        val latestIsEastward = latestShifting.timezoneDeltaHours > 0.0
+
+        // Walk backward through same-direction shifting flights, stopping at any opposing-direction
+        // shift (e.g. a return trip supersedes prior outbound jet-lag), and pick the active flight
+        // with the longest remaining adaptation window so a small connecting hop never hides a major shift.
+        var dominantFlight: FlightExposureEntity? = null
+        var dominantRemainingDays = 0.0
+        for (f in landedShiftingDesc) {
+            val isEastward = f.timezoneDeltaHours > 0.0
+            if (isEastward != latestIsEastward) break
+            val totalDays = computeCircadianWindowDays(f.timezoneDeltaHours)
+            val elapsedDays = ((nowMs - f.endTimeMs).toDouble() / DAY_MS).coerceAtLeast(0.0)
+            val remainingDays = totalDays - elapsedDays
+            if (remainingDays > dominantRemainingDays) {
+                dominantRemainingDays = remainingDays
+                dominantFlight = f
+            }
+        }
+        val latestActiveShifting = dominantFlight ?: return CircadianRecoveryStatus()
 
         val totalDays = computeCircadianWindowDays(latestActiveShifting.timezoneDeltaHours)
         val elapsedDays = ((nowMs - latestActiveShifting.endTimeMs).toDouble() / DAY_MS).coerceAtLeast(0.0)
@@ -454,8 +479,7 @@ object FlightLogSynergyEngine {
             reasons.add("CABIN_ALTITUDE")
         }
         if (flight.minCabinPressureHpa.isFinite() &&
-            flight.minCabinPressureHpa > 0.0 &&
-            flight.minCabinPressureHpa <= CONFOUNDER_CABIN_PRESSURE_THRESHOLD_HPA
+            flight.minCabinPressureHpa in MIN_PLAUSIBLE_CABIN_PRESSURE_HPA..CONFOUNDER_CABIN_PRESSURE_THRESHOLD_HPA
         ) {
             reasons.add("LOW_CABIN_PRESSURE")
         }
@@ -614,9 +638,31 @@ object FlightLogSynergyEngine {
         }
     }
 
+    /**
+     * Converts floating-point post-flight elapsed hours into complementary integer display hours
+     * (`elapsedHours + remainingHours == 48`) so UI copy never shows inconsistent sums like `15h ago · 34h left`.
+     */
+    fun complementaryConfounderHours(hoursSinceLanding: Float): Pair<Int, Int> {
+        val safeElapsed = if (hoursSinceLanding.isFinite()) hoursSinceLanding.coerceIn(0f, CONFOUNDER_WINDOW_HOURS.toFloat()) else 0f
+        val elapsedH = kotlin.math.floor(safeElapsed.toDouble()).toInt().coerceIn(0, CONFOUNDER_WINDOW_HOURS.toInt())
+        val remainingH = (CONFOUNDER_WINDOW_HOURS.toInt() - elapsedH).coerceAtLeast(0)
+        return elapsedH to remainingH
+    }
+
+    private fun parseExactInt(raw: Any?): Int? = when (raw) {
+        is Int -> raw
+        is Long -> if (raw in Int.MIN_VALUE..Int.MAX_VALUE) raw.toInt() else null
+        is Number -> {
+            val d = raw.toDouble()
+            if (d.isFinite() && d == kotlin.math.floor(d) && d >= Int.MIN_VALUE && d <= Int.MAX_VALUE) d.toInt() else null
+        }
+        is String -> raw.trim().toIntOrNull()
+        else -> null
+    }
+
     private fun safeOptString(obj: JSONObject, key: String): String {
         if (!obj.has(key) || obj.isNull(key)) return ""
-        return obj.optString(key, "")
+        return obj.opt(key) as? String ?: ""
     }
 
     private fun safeOptDouble(obj: JSONObject, key: String, defaultValue: Double): Double {

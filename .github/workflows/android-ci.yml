@@ -203,7 +203,7 @@ jobs:
           RELEASE_NOTES=$(cat <<EOF
           ## VitalLog ${TAG} (build ${VERSION_CODE:-1})
 
-          **${BUILD_NOTE}** — 100% offline biometrics, clinical HRV & DFA-α1 recovery lab, 5 open BLE GATT medical profiles, native on-device Android Health Connect, direct VektorLog external-load synergy, and AES-256-GCM encrypted medical vault (**30 integrated health & clinical features**, **0 INTERNET**).
+          **${BUILD_NOTE}** — 100% offline biometrics, clinical HRV & DFA-α1 recovery lab, 5 open BLE GATT medical profiles, native on-device Android Health Connect, direct VektorLog & FlightLog offline synergy, and AES-256-GCM encrypted medical vault (**31 integrated health & clinical features**, **0 INTERNET**).
 
           **Tiešā lejupielāde telefonā vai caur LogHub:** uzspied uz \`.apk\` faila apakšā pie **Assets** vai instalē/atjaunini automātiski caur **LogHub**.
 

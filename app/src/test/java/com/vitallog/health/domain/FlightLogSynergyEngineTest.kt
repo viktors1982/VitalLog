@@ -460,6 +460,187 @@ class FlightLogSynergyEngineTest {
         assertTrue(xml.contains("com.flightlog.aviation.debug"))
     }
 
+    @Test
+    fun `rejects implausible barometer glitches, non-integer versions, non-string IATA values, and timestamp overflow`() {
+        // 1. Non-integer version (1.9) must NOT be silently truncated to 1
+        val floatVer = FlightLogSynergyEngine.parseFlightLogBackupJson(
+            """{"format":"FlightLogBackup","version":1.9,"flights":[{"startTimeMs":$baseNowMs}]}"""
+        )
+        assertTrue(floatVer is FlightLogParseOutcome.Failure)
+        assertEquals(FlightLogParseError.UNSUPPORTED_VERSION, (floatVer as FlightLogParseOutcome.Failure).error)
+
+        // 2. Corrupted barometer (< 100 hPa) falls back to valid points cp, or 0.0 if no valid points; non-string fields become ""
+        val f1Start = baseNowMs - 6 * hourMs
+        val f2Start = baseNowMs - 5 * hourMs
+        val trickyBackup = JSONObject()
+            .put("format", "FlightLogBackup")
+            .put("version", 1)
+            .put(
+                "flights",
+                JSONArray()
+                    // Glitch 12 hPa with no points -> must NOT store 12 hPa or trigger confounder
+                    .put(
+                        JSONObject()
+                            .put("originIata", JSONObject().put("bad", 1))
+                            .put("destIata", 12345)
+                            .put("aircraftCode", true)
+                            .put("startTimeMs", f1Start)
+                            .put("endTimeMs", f1Start + 45 * 60_000L)
+                            .put("maxCabinAltitudeM", 600.0)
+                            .put("minCabinPressureHpa", 12.0)
+                    )
+                    // Glitch 12 hPa top-level WITH valid point cp=815 hPa -> falls back to 815 hPa
+                    .put(
+                        JSONObject()
+                            .put("originIata", "RIX")
+                            .put("destIata", "ARN")
+                            .put("startTimeMs", f2Start)
+                            .put("endTimeMs", f2Start + 55 * 60_000L)
+                            .put("minCabinPressureHpa", 12.0)
+                            .put("points", JSONArray().put(JSONObject().put("t", f2Start + 20 * 60_000L).put("cp", 815.0)))
+                    )
+                    // Extreme Long.MAX_VALUE startTimeMs + scheduledDurationMin must NOT overflow endTimeMs negative
+                    .put(
+                        JSONObject()
+                            .put("originIata", "TST")
+                            .put("destIata", "MAX")
+                            .put("startTimeMs", Long.MAX_VALUE)
+                            .put("scheduledDurationMin", 180)
+                    )
+            ).toString()
+
+        val parsed = FlightLogSynergyEngine.parseFlightLogBackupJson(trickyBackup, importedAtMs = baseNowMs)
+        assertTrue(parsed is FlightLogParseOutcome.Success)
+        val flights = (parsed as FlightLogParseOutcome.Success).flights
+        assertEquals(3, flights.size)
+
+        val maxRow = flights.first { it.originIata == "TST" }
+        assertTrue("endTimeMs must not overflow negative", maxRow.endTimeMs >= maxRow.startTimeMs)
+
+        val glitchOnly = flights.first { it.startTimeMs == f1Start }
+        assertEquals("", glitchOnly.originIata)
+        assertEquals("", glitchOnly.destIata)
+        assertEquals("", glitchOnly.aircraftCode)
+        assertEquals(0.0, glitchOnly.minCabinPressureHpa, 0.001)
+        assertFalse(
+            "Corrupted <100 hPa barometer reading must not trigger confounder",
+            FlightLogSynergyEngine.computePostFlightConfounder(listOf(glitchOnly), baseNowMs).active
+        )
+
+        val fallbackRow = flights.first { it.startTimeMs == f2Start }
+        assertEquals(815.0, fallbackRow.minCabinPressureHpa, 0.01)
+        assertTrue(
+            "Valid 815 hPa point fallback must trigger LOW_CABIN_PRESSURE confounder",
+            FlightLogSynergyEngine.computePostFlightConfounder(listOf(fallbackRow), baseNowMs).active
+        )
+
+        // Direct entity with corrupted 15 hPa still rejected by qualifyingConfounderReasons
+        val directGlitch = sampleFlight("G", endMs = baseNowMs - 2 * hourMs, durationMin = 45, cabinAltM = 500.0, minHpa = 15.0)
+        assertTrue(FlightLogSynergyEngine.qualifyingConfounderReasons(directGlitch).isEmpty())
+    }
+
+    @Test
+    fun `multi-leg circadian recovery preserves dominant same-direction shift and prevents zombie outbound resurrection after return flight`() {
+        // 1. Big eastward flight 2d ago (5d left) + small eastward hop 12h ago (1.5d left) -> keeps dominant RIX->NRT!
+        val bigEast = sampleFlight("BIG_E", origin = "RIX", dest = "NRT", endMs = baseNowMs - 2 * dayMs, tzDelta = 7.0)
+        val smallEast = sampleFlight("SML_E", origin = "NRT", dest = "GUM", endMs = baseNowMs - 12 * hourMs, tzDelta = 2.0)
+        val sameDir = FlightLogSynergyEngine.computeCircadianRecovery(listOf(bigEast, smallEast), baseNowMs)
+        assertTrue(sameDir.active)
+        assertEquals("RIX→NRT", sameDir.flightRoute)
+        assertEquals(5.0f, sameDir.remainingDays, 0.05f)
+
+        // 2. Opposing return flight supersedes outbound shift
+        val returnHome = sampleFlight("RET", origin = "NRT", dest = "RIX", endMs = baseNowMs - 6 * hourMs, tzDelta = -7.0)
+        val afterReturn = FlightLogSynergyEngine.computeCircadianRecovery(listOf(bigEast, returnHome), baseNowMs)
+        assertTrue(afterReturn.active)
+        assertEquals("NRT→RIX", afterReturn.flightRoute)
+        assertEquals(CircadianShiftDirection.WESTWARD, afterReturn.direction)
+
+        // 3. Expired return flight (5d ago > 4.9d westward window) must NOT zombie-resurrect 6d-old outbound (+7h -> 7d window)!
+        val oldOutbound = sampleFlight("OUT6", origin = "RIX", dest = "NRT", endMs = baseNowMs - 6 * dayMs, tzDelta = 7.0)
+        val expiredReturn = sampleFlight("RET5", origin = "NRT", dest = "RIX", endMs = baseNowMs - 5 * dayMs, tzDelta = -7.0)
+        val postReturnClear = FlightLogSynergyEngine.computeCircadianRecovery(listOf(oldOutbound, expiredReturn), baseNowMs)
+        assertFalse("Returning home and completing recovery must not resurrect old outbound jet-lag", postReturnClear.active)
+
+        // 4. Complementary integer hours always sum to 48
+        assertEquals(14 to 34, FlightLogSynergyEngine.complementaryConfounderHours(14.5f))
+        assertEquals(47 to 1, FlightLogSynergyEngine.complementaryConfounderHours(47.8f))
+        assertEquals(0 to 48, FlightLogSynergyEngine.complementaryConfounderHours(0.25f))
+        assertEquals(0 to 48, FlightLogSynergyEngine.complementaryConfounderHours(Float.NaN))
+    }
+
+    @Test
+    fun `backup restore sanitizes null or corrupted flight fields and physician report omits zero barometer telemetry`() {
+        // Backup JSON containing JSONObject.NULL strings, corrupted pressure < 100 hPa, and invalid numeric strings
+        val messyBackup = JSONObject()
+            .put("format", ClinicalExportEngine.BACKUP_FORMAT)
+            .put("version", 1)
+            .put(
+                "flightExposures",
+                JSONArray().put(
+                    JSONObject()
+                        .put("flightKey", JSONObject.NULL)
+                        .put("startTimeMs", baseNowMs - 5 * hourMs)
+                        .put("endTimeMs", baseNowMs - 2 * hourMs)
+                        .put("originIata", JSONObject.NULL)
+                        .put("destIata", "lhr")
+                        .put("aircraftCode", JSONObject.NULL)
+                        .put("minCabinPressureHpa", 12.0)
+                        .put("timezoneDeltaHours", "bad")
+                        .put("maxTurbulenceG", "NaN")
+                        .put("cosmicDoseMicroSv", -5.0)
+                )
+            ).toString()
+
+        val restored = ClinicalExportEngine.parseFullBackupJson(messyBackup)
+        assertNotNull(restored)
+        assertEquals(1, restored!!.flightExposures.size)
+        val f = restored.flightExposures.first()
+        assertEquals("", f.originIata)
+        assertEquals("LHR", f.destIata)
+        assertEquals("", f.aircraftCode)
+        assertEquals(0.0, f.minCabinPressureHpa, 0.001)
+        assertEquals(0.0, f.timezoneDeltaHours, 0.001)
+        assertEquals(0.0, f.cosmicDoseMicroSv, 0.001)
+        assertEquals(1.0f, f.maxTurbulenceG, 0.001f)
+
+        // Duration-only confounder (0m cabin, 0 hPa) must NOT print "Cabin 0m / 0 hPa" in Physician Markdown Report
+        val durationOnlyFlight = sampleFlight(
+            key = "DUR_ONLY",
+            origin = "RIX",
+            dest = "LHR",
+            endMs = baseNowMs - 5 * hourMs,
+            durationMin = 180,
+            cabinAltM = 0.0,
+            minHpa = 0.0
+        )
+        val readiness = RecoveryReadinessEngine.evaluate(
+            hrvSessions = emptyList(),
+            vitals = emptyList(),
+            sleepLogs = emptyList(),
+            externalLoadDays = emptyList(),
+            nowMs = baseNowMs,
+            flightExposures = listOf(durationOnlyFlight)
+        )
+        val report = ClinicalExportEngine.exportPhysicianMarkdownReport(
+            readiness, null, null, null, emptyList(), emptyList(), emptyList(), VitalLogSettings()
+        )
+        assertTrue(report.content.contains("48h Post-Flight Confounder"))
+        assertTrue(report.content.contains("3h 0m"))
+        assertFalse("Must never report 0 hPa vacuum to physician", report.content.contains("0 hPa"))
+        assertFalse("Must never report Cabin 0m when absent", report.content.contains("Cabin 0m"))
+
+        // Bilingual EN + LV string & plurals parity check
+        val enRes = listOf(File("src/main/res/values/strings.xml"), File("app/src/main/res/values/strings.xml")).first { it.exists() }.readText()
+        val lvRes = listOf(File("src/main/res/values-lv/strings.xml"), File("app/src/main/res/values-lv/strings.xml")).first { it.exists() }.readText()
+        val keyRegex = Regex("""<(string|plurals)\s+name="([^"]+)"""")
+        val enKeys = keyRegex.findAll(enRes).map { "${it.groupValues[1]}:${it.groupValues[2]}" }.toSet()
+        val lvKeys = keyRegex.findAll(lvRes).map { "${it.groupValues[1]}:${it.groupValues[2]}" }.toSet()
+        assertEquals("EN and LV string/plural keys must match identically", enKeys, lvKeys)
+        assertTrue("plurals:flight_synergy_imported_toast" in enKeys)
+        assertTrue("plurals:flight_radiation_lifetime" in enKeys)
+    }
+
     private fun sampleFlight(
         key: String,
         endMs: Long,

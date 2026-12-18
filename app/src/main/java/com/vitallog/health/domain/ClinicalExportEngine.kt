@@ -442,9 +442,19 @@ object ClinicalExportEngine {
             val startMs = o.optLong("startTimeMs", 0L)
             if (startMs <= 0L) continue
             val endMs = o.optLong("endTimeMs", startMs).coerceAtLeast(startMs)
-            val origin = o.optString("originIata", "")
-            val dest = o.optString("destIata", "")
-            val key = o.optString("flightKey", "").ifBlank { "FL_${startMs}_${origin.ifBlank { "UNK" }}_${dest.ifBlank { "UNK" }}" }
+            val origin = safeJsonString(o, "originIata").trim().uppercase().take(8)
+            val dest = safeJsonString(o, "destIata").trim().uppercase().take(8)
+            val key = safeJsonString(o, "flightKey").ifBlank {
+                "FL_${startMs}_${origin.ifBlank { "UNK" }}_${dest.ifBlank { "UNK" }}"
+            }
+            val rawDist = safeJsonDouble(o, "distanceFlownM", 0.0).coerceAtLeast(0.0)
+            val rawCabinAlt = safeJsonDouble(o, "maxCabinAltitudeM", 0.0).coerceIn(0.0, 15_000.0)
+            val rawCabinHpa = safeJsonDouble(o, "minCabinPressureHpa", 0.0).let { hpa ->
+                if (hpa in FlightLogSynergyEngine.MIN_PLAUSIBLE_CABIN_PRESSURE_HPA..FlightLogSynergyEngine.MAX_PLAUSIBLE_CABIN_PRESSURE_HPA) hpa else 0.0
+            }
+            val rawCosmic = safeJsonDouble(o, "cosmicDoseMicroSv", 0.0).coerceIn(0.0, 50_000.0)
+            val rawTz = safeJsonDouble(o, "timezoneDeltaHours", 0.0).coerceIn(-14.0, 14.0)
+            val rawTurb = safeJsonDouble(o, "maxTurbulenceG", 1.0).toFloat().coerceIn(0.0f, 10.0f)
             flights.add(
                 FlightExposureEntity(
                     flightKey = key,
@@ -452,14 +462,14 @@ object ClinicalExportEngine {
                     endTimeMs = endMs,
                     originIata = origin,
                     destIata = dest,
-                    aircraftCode = o.optString("aircraftCode", ""),
-                    distanceFlownM = o.optDouble("distanceFlownM", 0.0).coerceAtLeast(0.0),
-                    maxCabinAltitudeM = o.optDouble("maxCabinAltitudeM", 0.0).coerceAtLeast(0.0),
-                    minCabinPressureHpa = o.optDouble("minCabinPressureHpa", 0.0).coerceAtLeast(0.0),
-                    cosmicDoseMicroSv = o.optDouble("cosmicDoseMicroSv", 0.0).coerceAtLeast(0.0),
-                    timezoneDeltaHours = o.optDouble("timezoneDeltaHours", 0.0),
-                    maxTurbulenceG = o.optDouble("maxTurbulenceG", 1.0).toFloat(),
-                    source = DataSourceType.entries.firstOrNull { it.name == o.optString("source") }
+                    aircraftCode = safeJsonString(o, "aircraftCode").trim().uppercase().take(12),
+                    distanceFlownM = rawDist,
+                    maxCabinAltitudeM = rawCabinAlt,
+                    minCabinPressureHpa = rawCabinHpa,
+                    cosmicDoseMicroSv = rawCosmic,
+                    timezoneDeltaHours = rawTz,
+                    maxTurbulenceG = rawTurb,
+                    source = DataSourceType.entries.firstOrNull { it.name == safeJsonString(o, "source") }
                         ?: DataSourceType.FLIGHTLOG_IMPORT,
                     importedAtMs = o.optLong("importedAtMs", System.currentTimeMillis())
                 )
@@ -552,11 +562,23 @@ object ClinicalExportEngine {
             }
             if (readiness.flightSynergy.postFlightConfounder.active) {
                 val cf = readiness.flightSynergy.postFlightConfounder
+                val stressDetails = buildList {
+                    if (cf.maxCabinAltitudeM >= 100.0) {
+                        add(String.format(Locale.US, "Cabin %.0fm", cf.maxCabinAltitudeM))
+                    }
+                    if (cf.minCabinPressureHpa >= FlightLogSynergyEngine.MIN_PLAUSIBLE_CABIN_PRESSURE_HPA) {
+                        add(String.format(Locale.US, "%.0f hPa", cf.minCabinPressureHpa))
+                    }
+                    if (cf.flightDurationMin > 0) {
+                        add("${cf.flightDurationMin / 60}h ${cf.flightDurationMin % 60}m")
+                    }
+                }
+                val suffix = if (stressDetails.isNotEmpty()) " · ${stressDetails.joinToString(" / ")}" else ""
                 sb.appendLine(
                     String.format(
                         Locale.US,
-                        "| 48h Post-Flight Confounder | %s (%.1fh ago · Cabin %.0fm / %.0f hPa) |",
-                        cf.flightRoute, cf.hoursSinceLanding, cf.maxCabinAltitudeM, cf.minCabinPressureHpa
+                        "| 48h Post-Flight Confounder | %s (%.1fh ago%s) |",
+                        cf.flightRoute, cf.hoursSinceLanding, suffix
                     )
                 )
             }
@@ -784,6 +806,17 @@ object ClinicalExportEngine {
         )
         val score = checks.filter { it.passed }.sumOf { it.weight }.coerceIn(0, 100)
         return PrivacySecurityAuditReport(score0to100 = score, checks = checks)
+    }
+
+    private fun safeJsonString(obj: JSONObject, key: String): String {
+        if (!obj.has(key) || obj.isNull(key)) return ""
+        return obj.opt(key) as? String ?: ""
+    }
+
+    private fun safeJsonDouble(obj: JSONObject, key: String, defaultValue: Double): Double {
+        if (!obj.has(key) || obj.isNull(key)) return defaultValue
+        val v = obj.optDouble(key, Double.NaN)
+        return if (v.isFinite()) v else defaultValue
     }
 
     private fun csvSafe(raw: String): String {

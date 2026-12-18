@@ -223,13 +223,17 @@ class VitalRepository(
     }
 
     suspend fun importFlightLogJson(rawJson: String): FlightLogParseOutcome {
-        val outcome = FlightLogSynergyEngine.parseFlightLogBackupJson(rawJson)
+        val nowMs = System.currentTimeMillis()
+        val outcome = FlightLogSynergyEngine.parseFlightLogBackupJson(rawJson, importedAtMs = nowMs)
         if (outcome is FlightLogParseOutcome.Success) {
-            db.withTransaction {
+            val allPersisted = db.withTransaction {
                 db.flightExposureDao().deleteBySource(DataSourceType.SIMULATOR)
                 db.flightExposureDao().upsertAll(outcome.flights)
+                db.flightExposureDao().getAll()
             }
-            settingsRepository.markFlightLogImported()
+            settingsRepository.markFlightLogImported(nowMs)
+            val persisted12m = FlightLogSynergyEngine.computeRadiationLedger(allPersisted, nowMs = nowMs).rolling12mMicroSv
+            return outcome.copy(persistedRolling12mMicroSv = persisted12m)
         }
         return outcome
     }

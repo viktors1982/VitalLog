@@ -60,6 +60,7 @@ import com.vitallog.health.ui.bmiCategoryLabelRes
 import com.vitallog.health.ui.components.CircadianJetLagPill
 import com.vitallog.health.ui.components.DualLineTrendCanvas
 import com.vitallog.health.ui.components.SleepStageStackedChart
+import com.vitallog.health.ui.components.rememberResumeTick
 import com.vitallog.health.ui.fitnessTierLabelRes
 import com.vitallog.health.ui.hrZoneLabelRes
 import com.vitallog.health.ui.labelRes
@@ -89,7 +90,8 @@ fun VitalsTrendsScreen(
     val sleepLogs by container.repository.sleepLogsFlow.collectAsStateWithLifecycle(emptyList())
     val loadDays by container.repository.externalLoadFlow.collectAsStateWithLifecycle(emptyList())
     val flightExposures by container.repository.flightExposuresFlow.collectAsStateWithLifecycle(emptyList())
-    val flightSynergy = remember(flightExposures) {
+    val resumeTick = rememberResumeTick()
+    val flightSynergy = remember(flightExposures, resumeTick) {
         FlightLogSynergyEngine.evaluate(flightExposures)
     }
 

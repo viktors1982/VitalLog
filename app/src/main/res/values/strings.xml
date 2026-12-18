@@ -270,7 +270,10 @@
     <string name="flight_synergy_clear_btn">Clear</string>
     <string name="flight_synergy_empty_hint">Import a local FlightLogBackup JSON export (0 Internet) or load the 3-flight demo to track cosmic radiation, circadian jet-lag recovery, and 48h cabin altitude confounders.</string>
     <string name="flight_synergy_last_import">Last FlightLog import: %1$s</string>
-    <string name="flight_synergy_imported_toast">FlightLog imported: %1$d flights · 12m %2$.1f µSv</string>
+    <plurals name="flight_synergy_imported_toast">
+        <item quantity="one">FlightLog imported: %1$d flight · 12m %2$.1f µSv</item>
+        <item quantity="other">FlightLog imported: %1$d flights · 12m %2$.1f µSv</item>
+    </plurals>
     <string name="flight_synergy_demo_toast">Demo flights loaded: RIX→LHR, LHR→JFK, RIX→NRT</string>
     <string name="flight_synergy_cleared_toast">Cleared imported FlightLog data</string>
     <string name="flight_synergy_read_error">Could not read FlightLog JSON file (or exceeds 32 MB limit)</string>
@@ -283,7 +286,10 @@
     <string name="flight_err_no_valid_flights">No valid flight records found</string>
     <string name="flight_radiation_title">Ionizing Cosmic Radiation Ledger</string>
     <string name="flight_radiation_12m_value">12m: %1$.1f µSv (%2$.3f mSv)</string>
-    <string name="flight_radiation_lifetime">Lifetime: %1$.1f µSv (%2$.3f mSv) · %3$d flights</string>
+    <plurals name="flight_radiation_lifetime">
+        <item quantity="one">Lifetime: %1$.1f µSv (%2$.3f mSv) · %3$d flight</item>
+        <item quantity="other">Lifetime: %1$.1f µSv (%2$.3f mSv) · %3$d flights</item>
+    </plurals>
     <string name="flight_radiation_icrp_ref">ICRP Public 1.0 mSv/yr (%1$.1f%%) · Aircrew 20 mSv/yr (%2$.2f%%)</string>
     <string name="flight_rad_tier_none">No Exposure</string>
     <string name="flight_rad_tier_low">Low (&lt;25% ICRP)</string>
@@ -301,8 +307,11 @@
     <string name="flight_jetlag_west_tip">Seek late-afternoon daylight and avoid bright early-morning light to delay your circadian phase.</string>
     <string name="flight_confounder_badge">Recent Flight / Cabin Altitude Stress</string>
     <string name="flight_confounder_clear">No recent flight hypoxia confounder (48h window clear)</string>
-    <string name="flight_confounder_detail">%1$s landed %2$.0fh ago · %3$s (%4$.0fh left in 48h window)</string>
-    <string name="flight_confounder_radar_note">Confounder active (%1$s, %2$.0fh ago): HRV dip or elevated RHR may reflect cabin hypoxia/travel stress rather than acute illness.</string>
-    <string name="flight_confounder_radar_context">Recent Flight / Cabin Altitude Stress (%1$s · %2$.0fh ago · %3$s)</string>
+    <string name="flight_cabin_alt_metric">%1$.0fm cabin</string>
+    <string name="flight_cabin_alt_imperial">%1$.0f ft cabin</string>
+    <string name="flight_confounder_window_fallback">48h window</string>
+    <string name="flight_confounder_detail">%1$s landed %2$dh ago · %3$s (%4$dh left in 48h window)</string>
+    <string name="flight_confounder_radar_note">Confounder active (%1$s, %2$dh ago): HRV dip or elevated RHR may reflect cabin hypoxia/travel stress rather than acute illness.</string>
+    <string name="flight_confounder_radar_context">Recent Flight / Cabin Altitude Stress (%1$s · %2$dh ago · %3$s)</string>
     <string name="flight_recent_flights_header">Recent Imported Flights</string>
 </resources>
