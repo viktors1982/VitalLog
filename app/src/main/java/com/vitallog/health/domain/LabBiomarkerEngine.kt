@@ -89,6 +89,7 @@ object LabBiomarkerEngine {
         criticalLow: Float? = null,
         criticalHigh: Float? = null
     ): LabFlag {
+        if (!value.isFinite()) return LabFlag.BORDERLINE
         if (criticalLow != null && value <= criticalLow) return LabFlag.CRITICAL_LOW
         if (criticalHigh != null && value >= criticalHigh) return LabFlag.CRITICAL_HIGH
         if (low != null && value < low) return LabFlag.LOW
@@ -96,7 +97,9 @@ object LabBiomarkerEngine {
         if (low != null && high != null && high > low) {
             val span = high - low
             val margin = span * 0.08f
-            if (value <= low + margin || value >= high - margin) return LabFlag.BORDERLINE
+            val nearLow = low > 0f && value <= low + margin
+            val nearHigh = value >= high - margin
+            if (nearLow || nearHigh) return LabFlag.BORDERLINE
         }
         return LabFlag.OPTIMAL
     }
@@ -142,8 +145,10 @@ object LabBiomarkerEngine {
     fun computeDerivedRatios(results: List<LabResultEntity>): List<DerivedLabRatio> {
         if (results.isEmpty()) return emptyList()
         val latestByCode = results
-            .sortedByDescending { it.testedAtMs }
-            .associateBy { it.biomarkerCode.uppercase() }
+            .groupBy { it.biomarkerCode.trim().uppercase() }
+            .mapValues { (_, items) ->
+                items.maxWith(compareBy<LabResultEntity> { it.testedAtMs }.thenBy { it.id })
+            }
 
         val out = mutableListOf<DerivedLabRatio>()
 
@@ -197,7 +202,7 @@ object LabBiomarkerEngine {
             val deRitis = ast / alt
             val flag = when {
                 deRitis > 2.0f -> LabFlag.HIGH
-                deRitis < 0.7f || deRitis > 1.3f -> LabFlag.BORDERLINE
+                deRitis < 0.8f || deRitis > 1.2f -> LabFlag.BORDERLINE
                 else -> LabFlag.OPTIMAL
             }
             out.add(DerivedLabRatio("AST_ALT", "AST / ALT (De Ritis)", deRitis, "ratio", "0.8–1.2 optimal", flag))

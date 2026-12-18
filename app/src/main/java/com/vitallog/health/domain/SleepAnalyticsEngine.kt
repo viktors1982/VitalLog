@@ -3,9 +3,14 @@ package com.vitallog.health.domain
 import com.vitallog.health.data.local.SleepLogEntity
 import java.time.Instant
 import java.time.ZoneId
+import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.pow
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.ln
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 data class SleepSummary(
@@ -27,7 +32,8 @@ data class SleepSummary(
 object SleepAnalyticsEngine {
 
     fun scoreSingleNight(log: SleepLogEntity, targetHours: Float = 7.75f): Int {
-        val targetMin = (targetHours * 60f).coerceIn(240f, 660f)
+        val safeTargetHours = if (targetHours.isFinite()) targetHours else 7.75f
+        val targetMin = (safeTargetHours * 60f).coerceIn(240f, 660f)
         val total = log.totalSleepMin.coerceAtLeast(1)
         val timeInBed = ((log.endTimeMs - log.startTimeMs) / 60_000L).toInt()
             .coerceAtLeast(total + log.awakeMin)
@@ -66,8 +72,9 @@ object SleepAnalyticsEngine {
         zoneId: ZoneId = ZoneId.systemDefault()
     ): SleepSummary? {
         if (logs.isEmpty()) return null
+        val safeTargetHours = if (targetHours.isFinite()) targetHours.coerceIn(4f, 11f) else 7.75f
         val sorted = logs.sortedByDescending { it.endTimeMs }
-        val latestScore = scoreSingleNight(sorted.first(), targetHours)
+        val latestScore = scoreSingleNight(sorted.first(), safeTargetHours)
 
         val last7 = sorted.take(7)
         val avgDuration = last7.map { it.totalSleepMin }.average().roundToInt()
@@ -88,7 +95,7 @@ object SleepAnalyticsEngine {
         } else 0f
 
         // 14-day cumulative sleep debt (positive = owed sleep hours, surplus capped at +1h/night)
-        val targetMin = (targetHours * 60f)
+        val targetMin = (safeTargetHours * 60f)
         val last14 = sorted.take(14)
         var debtMin = 0f
         for (log in last14) {
@@ -97,23 +104,36 @@ object SleepAnalyticsEngine {
         }
         val sleepDebtHours = (debtMin / 60f).coerceAtLeast(0f)
 
-        // Circadian bedtime regularity (circular SD around midnight in minutes)
-        val bedtimeMins = last14.map { log ->
+        // True circular statistics on the 24-hour clock (invariant across midnight & noon/shift schedules)
+        val twoPi = 2.0 * PI
+        var sumSin = 0.0
+        var sumCos = 0.0
+        for (log in last14) {
             val zdt = Instant.ofEpochMilli(log.startTimeMs).atZone(zoneId)
             val minsFromMidnight = zdt.hour * 60 + zdt.minute
-            // Center around midnight: 22:30 -> -90 min, 01:00 -> +60 min
-            if (minsFromMidnight >= 720) minsFromMidnight - 1440 else minsFromMidnight
+            val angle = twoPi * (minsFromMidnight / 1440.0)
+            sumSin += sin(angle)
+            sumCos += cos(angle)
         }
-        val regularity = if (bedtimeMins.size >= 3) {
-            val mean = bedtimeMins.average()
-            val sdMin = sqrt(bedtimeMins.sumOf { (it - mean).pow(2) } / (bedtimeMins.size - 1))
-            (100.0 - sdMin * 0.85).roundToInt().coerceIn(15, 100)
+        val meanSin = sumSin / last14.size
+        val meanCos = sumCos / last14.size
+        val meanResultantLength = hypot(meanSin, meanCos).coerceIn(0.0, 1.0)
+
+        val regularity = if (last14.size >= 3) {
+            // Circular SD in minutes: sqrt(-2 * ln(R)) * (1440 / 2π)
+            val circularSdRad = sqrt((-2.0 * ln(meanResultantLength.coerceAtLeast(1e-6))).coerceAtLeast(0.0))
+            val circularSdMin = circularSdRad * (1440.0 / twoPi)
+            (100.0 - circularSdMin * 0.85).roundToInt().coerceIn(15, 100)
         } else {
             85
         }
 
-        val meanBedtimeMin = bedtimeMins.average().roundToInt()
-        val normalizedBedMin = ((meanBedtimeMin % 1440) + 1440) % 1440
+        val normalizedBedMin = if (meanResultantLength > 1e-6) {
+            val meanAngle = atan2(meanSin, meanCos)
+            (((meanAngle / twoPi * 1440.0).roundToInt() % 1440) + 1440) % 1440
+        } else {
+            23 * 60
+        }
         val caffeineCutoffMin = ((normalizedBedMin - 8 * 60) % 1440 + 1440) % 1440
 
         return SleepSummary(

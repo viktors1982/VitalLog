@@ -137,9 +137,10 @@ object RecoveryReadinessEngine {
         val latestSpo2 = spo2Vitals.firstOrNull()?.primaryValue
 
         // Sleep
+        val safeTargetSleepHours = if (targetSleepHours.isFinite()) targetSleepHours.coerceIn(4f, 12f) else 7.75f
         val sortedSleep = sleepLogs.sortedByDescending { it.endTimeMs }
         val sleep60Values = sortedSleep.filter { it.endTimeMs >= cutoff60d }.map { it.totalSleepMin.toDouble() }
-        val targetSleepMin = (targetSleepHours * 60f).coerceIn(240f, 720f)
+        val targetSleepMin = (safeTargetSleepHours * 60f).coerceIn(240f, 720f)
         val baseSleep = if (sleep60Values.isNotEmpty()) sleep60Values.average().toFloat() else targetSleepMin
         val latestSleep = sortedSleep.firstOrNull()
 
@@ -218,7 +219,7 @@ object RecoveryReadinessEngine {
         }
 
         if (latestSleep != null) {
-            val sleepScore = SleepAnalyticsEngine.scoreSingleNight(latestSleep, targetSleepHours)
+            val sleepScore = SleepAnalyticsEngine.scoreSingleNight(latestSleep, safeTargetSleepHours)
             factors.add(
                 ReadinessFactorScore(
                     key = "SLEEP",
@@ -233,8 +234,9 @@ object RecoveryReadinessEngine {
             val acwr = coupling.acwrRatio
             val loadPts = when {
                 acwr <= 0.1f -> 75
-                acwr in 0.80f..1.25f -> 90
+                acwr < 0.50f -> 78
                 acwr in 0.50f..0.80f -> 85
+                acwr in 0.80f..1.25f -> 90
                 acwr in 1.25f..1.45f -> 65
                 else -> 40
             }
@@ -298,7 +300,7 @@ object RecoveryReadinessEngine {
 
         // Autonomic Vital Battery (0-100): daily energy reserve combining readiness, sleep debt,
         // VektorLog TSB form balance, and Baevsky autonomic stress index.
-        val sleepDebtHours = SleepAnalyticsEngine.summarize(sleepLogs, targetSleepHours, zoneId)?.sleepDebt14dHours ?: 0f
+        val sleepDebtHours = SleepAnalyticsEngine.summarize(sleepLogs, safeTargetSleepHours, zoneId)?.sleepDebt14dHours ?: 0f
         val latestStressIdx = latestHrv?.baevskyStressIndex ?: 95f
         val vitalBattery = if (hasEnoughData) {
             val sleepPenalty = (sleepDebtHours * 2.5f).coerceIn(0f, 18f)

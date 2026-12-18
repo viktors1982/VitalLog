@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import org.json.JSONArray
 import java.time.LocalDate
+import java.time.ZoneId
 import kotlin.math.abs
 import kotlin.math.ln
 
@@ -569,7 +570,8 @@ class VitalRepository(
     suspend fun seedDemoClinicalHistory() {
         val now = System.currentTimeMillis()
         val dayMs = 86_400_000L
-        val today = LocalDate.now()
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
 
         val rmssdCurve = listOf(56f, 61f, 52f, 48f, 64f, 68f, 59f, 54f, 62f, 66f, 71f, 63f, 65f, 69f)
         val rhrCurve = listOf(56f, 54f, 57f, 59f, 53f, 52f, 55f, 57f, 54f, 53f, 51f, 54f, 53f, 52f)
@@ -607,10 +609,13 @@ class VitalRepository(
 
         val vitals = mutableListOf<VitalMeasurementEntity>()
         for (i in 0 until 7) {
-            val ts = now - (6 - i) * dayMs
+            val dayDate = today.minusDays((6 - i).toLong())
+            val bpHour = if (i % 2 == 0) 8 else 20
+            val bpTs = dayDate.atTime(bpHour, 15).atZone(zone).toInstant().toEpochMilli().coerceAtMost(now)
+            val morningTs = dayDate.atTime(7, 30).atZone(zone).toInstant().toEpochMilli().coerceAtMost(now)
             vitals.add(
                 VitalMeasurementEntity(
-                    timestampMs = ts,
+                    timestampMs = bpTs,
                     type = VitalType.BLOOD_PRESSURE,
                     primaryValue = 117f + (i % 3) * 2f,
                     secondaryValue = 74f + (i % 2) * 2f,
@@ -622,7 +627,7 @@ class VitalRepository(
             )
             vitals.add(
                 VitalMeasurementEntity(
-                    timestampMs = ts,
+                    timestampMs = morningTs,
                     type = VitalType.WEIGHT,
                     primaryValue = 76.8f - i * 0.08f,
                     unit = "kg",
@@ -632,7 +637,7 @@ class VitalRepository(
             )
             vitals.add(
                 VitalMeasurementEntity(
-                    timestampMs = ts,
+                    timestampMs = morningTs,
                     type = VitalType.SPO2,
                     primaryValue = if (i == 3) 97f else 98f,
                     tertiaryValue = 54f,
@@ -643,7 +648,7 @@ class VitalRepository(
             )
             vitals.add(
                 VitalMeasurementEntity(
-                    timestampMs = ts,
+                    timestampMs = morningTs,
                     type = VitalType.BODY_TEMP,
                     primaryValue = 36.5f + (i % 3) * 0.08f,
                     unit = "°C",
@@ -655,7 +660,8 @@ class VitalRepository(
         db.vitalMeasurementDao().insertAll(vitals)
 
         val sleeps = (0 until 7).map { i ->
-            val end = now - (6 - i) * dayMs - 7_200_000L
+            val wakeDate = today.minusDays((6 - i).toLong())
+            val end = wakeDate.atTime(7, (i % 3) * 10).atZone(zone).toInstant().toEpochMilli().coerceAtMost(now)
             val total = 445 + (i % 4) * 18
             val start = end - (total + 22) * 60_000L
             SleepLogEntity(

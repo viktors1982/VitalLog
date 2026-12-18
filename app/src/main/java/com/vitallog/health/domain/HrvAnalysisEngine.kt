@@ -357,7 +357,7 @@ object HrvAnalysisEngine {
                     sumSqErr += residual * residual
                 }
             }
-            val rms = sqrt((sumSqErr / count).coerceAtLeast(1e-12))
+            val rms = sqrt((sumSqErr / count).coerceAtLeast(0.0))
             if (rms > 1e-9) {
                 logN.add(ln(box.toDouble()))
                 logF.add(ln(rms))
@@ -494,7 +494,8 @@ object HrvAnalysisEngine {
     fun computeBreathingCoherence(rrMs: List<Double>, targetBreathsPerMin: Float = 6.0f): Int {
         val cleaned = filterArtifacts(rrMs).cleanedRrMs
         if (cleaned.size < 20) return 0
-        val targetHz = (targetBreathsPerMin / 60.0).coerceIn(0.05, 0.40)
+        val safeBpm = if (targetBreathsPerMin.isFinite()) targetBreathsPerMin else 6.0f
+        val targetHz = (safeBpm / 60.0).coerceIn(0.05, 0.40)
 
         val timesSec = DoubleArray(cleaned.size)
         var tAcc = 0.0

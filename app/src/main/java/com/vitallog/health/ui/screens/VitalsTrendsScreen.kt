@@ -50,13 +50,19 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vitallog.health.R
 import com.vitallog.health.VitalLogContainer
 import com.vitallog.health.data.model.DataSourceType
+import com.vitallog.health.data.model.UnitSystem
 import com.vitallog.health.data.model.VitalType
 import com.vitallog.health.data.prefs.VitalLogSettings
 import com.vitallog.health.domain.ClinicalBiometricsEngine
 import com.vitallog.health.domain.SleepAnalyticsEngine
+import com.vitallog.health.ui.bmiCategoryLabelRes
 import com.vitallog.health.ui.components.DualLineTrendCanvas
 import com.vitallog.health.ui.components.SleepStageStackedChart
+import com.vitallog.health.ui.fitnessTierLabelRes
+import com.vitallog.health.ui.hrZoneLabelRes
 import com.vitallog.health.ui.labelRes
+import com.vitallog.health.ui.spo2StatusLabelRes
+import com.vitallog.health.ui.temperatureStatusLabelRes
 import com.vitallog.health.ui.theme.VitalColors
 import com.vitallog.health.util.FormatUtils
 import com.vitallog.health.widget.VitalLogGlanceWidget
@@ -209,7 +215,7 @@ fun VitalsTrendsScreen(
                                         bpSummary.eveningAvgSystolic?.let { add(String.format(Locale.US, "PM %.0f", it)) }
                                     }.joinToString(" · ")
                                     Text(
-                                        text = "$amPm mmHg (${bpSummary.readingCount} readings)",
+                                        text = "$amPm mmHg (${stringResource(R.string.vitals_readings_count, bpSummary.readingCount)})",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = VitalColors.Cyan
                                     )
@@ -264,7 +270,12 @@ fun VitalsTrendsScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            IconButton(onClick = { scope.launch { container.repository.deleteVital(item.id) } }) {
+                            IconButton(onClick = {
+                                scope.launch {
+                                    container.repository.deleteVital(item.id)
+                                    runCatching { VitalLogGlanceWidget.refreshAll(context) }
+                                }
+                            }) {
                                 Icon(Icons.Filled.DeleteOutline, contentDescription = stringResource(R.string.action_delete))
                             }
                         }
@@ -291,6 +302,7 @@ fun VitalsTrendsScreen(
                                 }
                             }
                             if (spo2Summary != null) {
+                                val spo2Label = stringResource(spo2StatusLabelRes(spo2Summary.statusCode))
                                 Text(
                                     text = String.format(
                                         Locale.US,
@@ -298,7 +310,7 @@ fun VitalsTrendsScreen(
                                         spo2Summary.latestSpo2Pct,
                                         spo2Summary.avgSpo2Pct,
                                         spo2Summary.minSpo2Pct,
-                                        spo2Summary.statusCode
+                                        spo2Label
                                     ),
                                     fontWeight = FontWeight.Bold,
                                     color = VitalColors.Cyan
@@ -306,8 +318,9 @@ fun VitalsTrendsScreen(
                             }
                             tempReadings.firstOrNull()?.let { t ->
                                 val status = ClinicalBiometricsEngine.classifyTemperatureC(t.primaryValue)
+                                val tempLabel = stringResource(temperatureStatusLabelRes(status))
                                 Text(
-                                    text = "Temp ${FormatUtils.formatTemperature(t.primaryValue, settings.unitSystem)} · $status",
+                                    text = "${FormatUtils.formatTemperature(t.primaryValue, settings.unitSystem)} · $tempLabel",
                                     fontWeight = FontWeight.SemiBold,
                                     color = if (status == "NORMAL") VitalColors.TealBright else VitalColors.Amber
                                 )
@@ -338,7 +351,12 @@ fun VitalsTrendsScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            IconButton(onClick = { scope.launch { container.repository.deleteVital(item.id) } }) {
+                            IconButton(onClick = {
+                                scope.launch {
+                                    container.repository.deleteVital(item.id)
+                                    runCatching { VitalLogGlanceWidget.refreshAll(context) }
+                                }
+                            }) {
                                 Icon(Icons.Filled.DeleteOutline, contentDescription = stringResource(R.string.action_delete))
                             }
                         }
@@ -377,12 +395,13 @@ fun VitalsTrendsScreen(
                                     text = "7d EWMA ${FormatUtils.formatWeight(bodySummary.ewmaWeightKg, settings.unitSystem)} (${FormatUtils.formatWeightDelta(bodySummary.weeklyDeltaKg, settings.unitSystem)})",
                                     style = MaterialTheme.typography.bodySmall
                                 )
+                                val bmiLabel = stringResource(bmiCategoryLabelRes(bodySummary.bmiCategory))
                                 Text(
                                     text = String.format(
                                         Locale.US,
                                         "BMI %.1f (%s) · BMR %d kcal · TDEE %d–%d kcal",
                                         bodySummary.bmi,
-                                        bodySummary.bmiCategory,
+                                        bmiLabel,
                                         bodySummary.bmrKcal,
                                         bodySummary.tdeeLightKcal,
                                         bodySummary.tdeeModerateKcal
@@ -419,12 +438,13 @@ fun VitalsTrendsScreen(
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold
                             )
+                            val tierLabel = stringResource(fitnessTierLabelRes(cardioFitness.fitnessTier))
                             Text(
                                 text = String.format(
                                     Locale.US,
                                     "VO₂max %.1f mL/kg/min (%s) · HRmax %d · RHR %.0f bpm",
                                     cardioFitness.vo2MaxMlKgMin,
-                                    cardioFitness.fitnessTier,
+                                    tierLabel,
                                     cardioFitness.estimatedHrMaxBpm,
                                     effectiveRhr
                                 ),
@@ -437,7 +457,7 @@ fun VitalsTrendsScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text(
-                                        text = "${z.label} (${z.pctLow}–${z.pctHigh}%)",
+                                        text = "${stringResource(hrZoneLabelRes(z.zone))} (${z.pctLow}–${z.pctHigh}%)",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -476,7 +496,12 @@ fun VitalsTrendsScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            IconButton(onClick = { scope.launch { container.repository.deleteVital(item.id) } }) {
+                            IconButton(onClick = {
+                                scope.launch {
+                                    container.repository.deleteVital(item.id)
+                                    runCatching { VitalLogGlanceWidget.refreshAll(context) }
+                                }
+                            }) {
                                 Icon(Icons.Filled.DeleteOutline, contentDescription = stringResource(R.string.action_delete))
                             }
                         }
@@ -525,7 +550,7 @@ fun VitalsTrendsScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
-                                    text = "${stringResource(R.string.vitals_circadian_window)}: Bed ${sleepSummary.optimalBedtimeHourMin} · Caffeine Cutoff ${sleepSummary.caffeineCutoffHourMin}",
+                                    text = "${stringResource(R.string.vitals_circadian_window)}: ${stringResource(R.string.vitals_circadian_detail, sleepSummary.optimalBedtimeHourMin, sleepSummary.caffeineCutoffHourMin)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = VitalColors.Cyan
                                 )
@@ -557,7 +582,12 @@ fun VitalsTrendsScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            IconButton(onClick = { scope.launch { container.repository.deleteSleepLog(night.id) } }) {
+                            IconButton(onClick = {
+                                scope.launch {
+                                    container.repository.deleteSleepLog(night.id)
+                                    runCatching { VitalLogGlanceWidget.refreshAll(context) }
+                                }
+                            }) {
                                 Icon(Icons.Filled.DeleteOutline, contentDescription = stringResource(R.string.action_delete))
                             }
                         }
@@ -652,22 +682,22 @@ fun VitalsTrendsScreen(
                 title = { Text(stringResource(R.string.log_bp)) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(sys, { sys = it }, label = { Text("Systolic (mmHg)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                        OutlinedTextField(dia, { dia = it }, label = { Text("Diastolic (mmHg)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                        OutlinedTextField(pulse, { pulse = it }, label = { Text("Pulse (bpm)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                        OutlinedTextField(sys, { sys = it }, label = { Text(stringResource(R.string.field_systolic)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                        OutlinedTextField(dia, { dia = it }, label = { Text(stringResource(R.string.field_diastolic)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                        OutlinedTextField(pulse, { pulse = it }, label = { Text(stringResource(R.string.field_pulse)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                     }
                 },
                 confirmButton = {
                     Button(onClick = {
-                        val s = sys.toFloatOrNull()
-                        val d = dia.toFloatOrNull()
-                        if (s != null && d != null && s in 50f..280f && d in 30f..180f) {
+                        val s = FormatUtils.parseLocaleFloat(sys)
+                        val d = FormatUtils.parseLocaleFloat(dia)
+                        if (s != null && d != null && s in 50f..280f && d in 30f..180f && s > d) {
                             scope.launch {
                                 container.repository.saveVital(
                                     type = VitalType.BLOOD_PRESSURE,
                                     primaryValue = s,
                                     secondaryValue = d,
-                                    tertiaryValue = pulse.toFloatOrNull(),
+                                    tertiaryValue = FormatUtils.parseLocaleFloat(pulse)?.takeIf { it in 25f..240f },
                                     unit = "mmHg",
                                     source = DataSourceType.MANUAL
                                 )
@@ -690,7 +720,7 @@ fun VitalsTrendsScreen(
                 },
                 confirmButton = {
                     Button(onClick = {
-                        val v = spo2.toFloatOrNull()
+                        val v = FormatUtils.parseLocaleFloat(spo2)
                         if (v != null && v in 60f..100f) {
                             scope.launch {
                                 container.repository.saveVital(VitalType.SPO2, v, unit = "%", source = DataSourceType.MANUAL)
@@ -704,19 +734,26 @@ fun VitalsTrendsScreen(
             )
         }
         VitalDialogKind.TEMP -> {
-            var temp by remember { mutableStateOf("36.6") }
+            val isImperial = settings.unitSystem == UnitSystem.IMPERIAL
+            var temp by remember(isImperial) { mutableStateOf(if (isImperial) "97.9" else "36.6") }
             AlertDialog(
                 onDismissRequest = { activeDialog = VitalDialogKind.NONE },
                 title = { Text(stringResource(R.string.log_temp)) },
                 text = {
-                    OutlinedTextField(temp, { temp = it }, label = { Text("Temperature (°C)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    OutlinedTextField(
+                        temp,
+                        { temp = it },
+                        label = { Text(stringResource(if (isImperial) R.string.field_temp_f else R.string.field_temp_c)) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                    )
                 },
                 confirmButton = {
                     Button(onClick = {
-                        val v = temp.toFloatOrNull()
-                        if (v != null && v in 33f..43f) {
+                        val raw = FormatUtils.parseLocaleFloat(temp)
+                        val celsius = raw?.let { if (isImperial) (it - 32f) * 5f / 9f else it }
+                        if (celsius != null && celsius in 33f..43f) {
                             scope.launch {
-                                container.repository.saveVital(VitalType.BODY_TEMP, v, unit = "°C", source = DataSourceType.MANUAL)
+                                container.repository.saveVital(VitalType.BODY_TEMP, celsius, unit = "°C", source = DataSourceType.MANUAL)
                                 runCatching { VitalLogGlanceWidget.refreshAll(context) }
                             }
                             activeDialog = VitalDialogKind.NONE
@@ -727,19 +764,26 @@ fun VitalsTrendsScreen(
             )
         }
         VitalDialogKind.WEIGHT -> {
-            var wt by remember { mutableStateOf("75.0") }
+            val isImperial = settings.unitSystem == UnitSystem.IMPERIAL
+            var wt by remember(isImperial) { mutableStateOf(if (isImperial) "165.0" else "75.0") }
             AlertDialog(
                 onDismissRequest = { activeDialog = VitalDialogKind.NONE },
                 title = { Text(stringResource(R.string.log_weight)) },
                 text = {
-                    OutlinedTextField(wt, { wt = it }, label = { Text("Weight (kg)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    OutlinedTextField(
+                        wt,
+                        { wt = it },
+                        label = { Text(stringResource(if (isImperial) R.string.field_weight_lb else R.string.field_weight_kg)) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                    )
                 },
                 confirmButton = {
                     Button(onClick = {
-                        val v = wt.toFloatOrNull()
-                        if (v != null && v in 20f..350f) {
+                        val raw = FormatUtils.parseLocaleFloat(wt)
+                        val kg = raw?.let { if (isImperial) it * 0.45359237f else it }
+                        if (kg != null && kg in 20f..350f) {
                             scope.launch {
-                                container.repository.saveVital(VitalType.WEIGHT, v, unit = "kg", source = DataSourceType.MANUAL)
+                                container.repository.saveVital(VitalType.WEIGHT, kg, unit = "kg", source = DataSourceType.MANUAL)
                                 runCatching { VitalLogGlanceWidget.refreshAll(context) }
                             }
                             activeDialog = VitalDialogKind.NONE
@@ -758,18 +802,18 @@ fun VitalsTrendsScreen(
                 title = { Text(stringResource(R.string.log_sleep)) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(totalH, { totalH = it }, label = { Text("Total Sleep (hours)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                        OutlinedTextField(deepM, { deepM = it }, label = { Text("Deep (min)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                        OutlinedTextField(remM, { remM = it }, label = { Text("REM (min)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                        OutlinedTextField(totalH, { totalH = it }, label = { Text(stringResource(R.string.field_total_sleep_h)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                        OutlinedTextField(deepM, { deepM = it }, label = { Text(stringResource(R.string.field_deep_min)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                        OutlinedTextField(remM, { remM = it }, label = { Text(stringResource(R.string.field_rem_min)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                     }
                 },
                 confirmButton = {
                     Button(onClick = {
-                        val hrs = totalH.toFloatOrNull()
+                        val hrs = FormatUtils.parseLocaleFloat(totalH)
                         if (hrs != null && hrs in 1f..18f) {
                             val totalMin = (hrs * 60f).toInt()
-                            val d = (deepM.toIntOrNull() ?: 0).coerceIn(0, totalMin)
-                            val r = (remM.toIntOrNull() ?: 0).coerceIn(0, (totalMin - d).coerceAtLeast(0))
+                            val d = (deepM.trim().toIntOrNull() ?: 0).coerceIn(0, totalMin)
+                            val r = (remM.trim().toIntOrNull() ?: 0).coerceIn(0, (totalMin - d).coerceAtLeast(0))
                             val l = (totalMin - d - r).coerceAtLeast(0)
                             val end = System.currentTimeMillis()
                             val start = end - (totalMin + 15) * 60_000L
@@ -792,19 +836,19 @@ fun VitalsTrendsScreen(
                 title = { Text(stringResource(R.string.log_load)) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(load, { load = it }, label = { Text("Daily Effort Load (0–400)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                        OutlinedTextField(mins, { mins = it }, label = { Text("Active Duration (min)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                        OutlinedTextField(load, { load = it }, label = { Text(stringResource(R.string.field_daily_load)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                        OutlinedTextField(mins, { mins = it }, label = { Text(stringResource(R.string.field_active_min)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                     }
                 },
                 confirmButton = {
                     Button(onClick = {
-                        val l = load.toFloatOrNull()
+                        val l = FormatUtils.parseLocaleFloat(load)
                         if (l != null && l in 0f..600f) {
                             scope.launch {
                                 container.repository.saveManualExternalLoad(
                                     date = LocalDate.now(),
                                     dailyLoad = l,
-                                    activeMinutes = mins.toIntOrNull() ?: 0
+                                    activeMinutes = mins.trim().toIntOrNull()?.coerceIn(0, 1440) ?: 0
                                 )
                                 runCatching { VitalLogGlanceWidget.refreshAll(context) }
                             }

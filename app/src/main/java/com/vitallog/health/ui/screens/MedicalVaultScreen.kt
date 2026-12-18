@@ -55,6 +55,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
@@ -70,6 +71,7 @@ import com.vitallog.health.domain.LabBiomarkerEngine
 import com.vitallog.health.domain.MedicalVaultCryptoEngine
 import com.vitallog.health.domain.RecoveryReadinessEngine
 import com.vitallog.health.domain.SleepAnalyticsEngine
+import com.vitallog.health.ui.labelRes
 import com.vitallog.health.ui.theme.VitalColors
 import com.vitallog.health.util.FormatUtils
 import kotlinx.coroutines.Dispatchers
@@ -111,10 +113,10 @@ fun MedicalVaultScreen(
         labResults.mapNotNull { LabBiomarkerEngine.findSpec(it.biomarkerCode)?.panel }.distinct()
     }
     var selectedLabPanel by remember { mutableStateOf<String?>(null) }
-    val filteredLabs = remember(evaluatedLabs, selectedLabPanel) {
-        val panel = selectedLabPanel
-        if (panel == null) evaluatedLabs
-        else evaluatedLabs.filter { LabBiomarkerEngine.findSpec(it.entity.biomarkerCode)?.panel == panel }
+    val effectiveLabPanel = selectedLabPanel?.takeIf { it in availablePanels }
+    val filteredLabs = remember(evaluatedLabs, effectiveLabPanel) {
+        if (effectiveLabPanel == null) evaluatedLabs
+        else evaluatedLabs.filter { LabBiomarkerEngine.findSpec(it.entity.biomarkerCode)?.panel == effectiveLabPanel }
     }
     val chainReport = remember(vaultItemsAsc) {
         MedicalVaultCryptoEngine.verifyRecordChain(vaultItemsAsc)
@@ -194,16 +196,31 @@ fun MedicalVaultScreen(
                                 Text(stringResource(R.string.vault_edit_ice), fontSize = 12.sp)
                             }
                         }
+                        val contactDisplay = listOf(settings.iceContactName.ifBlank { "—" }, settings.iceContactPhone)
+                            .filter { it.isNotBlank() }
+                            .joinToString(" ")
                         Text(
-                            text = "Blood Type: ${settings.bloodType.ifBlank { "—" }} · Contact: ${settings.iceContactName.ifBlank { "—" }} ${settings.iceContactPhone}",
+                            text = stringResource(
+                                R.string.vault_ice_blood_contact,
+                                settings.bloodType.ifBlank { "—" },
+                                contactDisplay
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.SemiBold
                         )
                         if (settings.iceAllergiesSummary.isNotBlank()) {
-                            Text("Allergies: ${settings.iceAllergiesSummary}", style = MaterialTheme.typography.bodySmall, color = VitalColors.Coral)
+                            Text(
+                                stringResource(R.string.vault_ice_allergies, settings.iceAllergiesSummary),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = VitalColors.Coral
+                            )
                         }
                         if (settings.iceMedicalConditions.isNotBlank()) {
-                            Text("Conditions: ${settings.iceMedicalConditions}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                stringResource(R.string.vault_ice_conditions, settings.iceMedicalConditions),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
@@ -273,7 +290,7 @@ fun MedicalVaultScreen(
                     val pct = (takenCount7d * 100) / totalLogged7d
                     "7d: $takenCount7d/$totalLogged7d ($pct%)"
                 } else {
-                    "7d doses: 0"
+                    stringResource(R.string.vault_med_7d_none)
                 }
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
@@ -304,12 +321,16 @@ fun MedicalVaultScreen(
                                 Icon(Icons.Filled.DeleteOutline, contentDescription = stringResource(R.string.action_delete))
                             }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             OutlinedButton(
                                 onClick = {
                                     scope.launch {
                                         container.repository.logMedicationDose(med.id, skipped = false)
-                                        snackbarHostState.showSnackbar("Logged ${med.name}")
+                                        snackbarHostState.showSnackbar(context.getString(R.string.vault_med_logged, med.name))
                                     }
                                 },
                                 enabled = med.active,
@@ -317,25 +338,29 @@ fun MedicalVaultScreen(
                             ) {
                                 Icon(Icons.Filled.Check, null, Modifier.size(14.dp))
                                 Spacer(Modifier.width(3.dp))
-                                Text(stringResource(R.string.vault_mark_taken), fontSize = 11.sp)
+                                Text(stringResource(R.string.vault_mark_taken), fontSize = 11.sp, maxLines = 1)
                             }
                             OutlinedButton(
                                 onClick = {
                                     scope.launch {
                                         container.repository.logMedicationDose(med.id, skipped = true)
-                                        snackbarHostState.showSnackbar("Skipped ${med.name}")
+                                        snackbarHostState.showSnackbar(context.getString(R.string.vault_med_skipped_msg, med.name))
                                     }
                                 },
                                 enabled = med.active,
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                             ) {
-                                Text(stringResource(R.string.vault_mark_skipped), fontSize = 11.sp)
+                                Text(stringResource(R.string.vault_mark_skipped), fontSize = 11.sp, maxLines = 1)
                             }
                             TextButton(
                                 onClick = { scope.launch { container.repository.toggleMedicationActive(med) } },
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                             ) {
-                                Text(if (med.active) "Pause" else "Resume", fontSize = 11.sp)
+                                Text(
+                                    stringResource(if (med.active) R.string.vault_med_pause else R.string.vault_med_resume),
+                                    fontSize = 11.sp,
+                                    maxLines = 1
+                                )
                             }
                         }
                     }
@@ -366,13 +391,13 @@ fun MedicalVaultScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             FilterChip(
-                                selected = selectedLabPanel == null,
+                                selected = effectiveLabPanel == null,
                                 onClick = { selectedLabPanel = null },
                                 label = { Text(stringResource(R.string.vault_panel_all), fontSize = 11.sp) }
                             )
                             availablePanels.forEach { panel ->
                                 FilterChip(
-                                    selected = selectedLabPanel == panel,
+                                    selected = effectiveLabPanel == panel,
                                     onClick = { selectedLabPanel = panel },
                                     label = { Text(panel, fontSize = 11.sp) }
                                 )
@@ -399,20 +424,27 @@ fun MedicalVaultScreen(
                             )
                             for (ratio in derivedRatios) {
                                 val rColor = VitalColors.forLabFlag(ratio.flag)
+                                val flagLabel = stringResource(ratio.flag.labelRes())
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
                                         text = "${ratio.displayName} (${ratio.referenceNote})",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
+                                    Spacer(Modifier.width(8.dp))
                                     Text(
-                                        text = String.format(Locale.US, "%.2f %s · %s", ratio.value, ratio.unit, ratio.flag.name),
+                                        text = String.format(Locale.US, "%.2f %s · %s", ratio.value, ratio.unit, flagLabel),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = rColor
+                                        color = rColor,
+                                        maxLines = 1
                                     )
                                 }
                             }
@@ -438,9 +470,10 @@ fun MedicalVaultScreen(
                                 fontWeight = FontWeight.SemiBold,
                                 color = flagColor
                             )
+                            val flagLabel = stringResource(eval.flag.labelRes())
                             val refStr = if (eval.effectiveLow != null && eval.effectiveHigh != null) {
-                                String.format(Locale.US, "Ref %.1f–%.1f · %s", eval.effectiveLow, eval.effectiveHigh, eval.flag.name)
-                            } else eval.flag.name
+                                String.format(Locale.US, "Ref %.1f–%.1f · %s", eval.effectiveLow, eval.effectiveHigh, flagLabel)
+                            } else flagLabel
                             Text(
                                 text = "$refStr · ${FormatUtils.formatDateShort(eval.entity.testedAtMs)}",
                                 style = MaterialTheme.typography.labelSmall,
@@ -599,8 +632,8 @@ fun MedicalVaultScreen(
                 },
                 confirmButton = {
                     Button(onClick = {
-                        val v = valueText.toFloatOrNull()
-                        if (v != null) {
+                        val v = FormatUtils.parseLocaleFloat(valueText)
+                        if (v != null && v >= 0f) {
                             scope.launch {
                                 container.repository.addLabResult(
                                     biomarkerCode = selectedSpec.code,

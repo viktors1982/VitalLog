@@ -78,6 +78,8 @@ import com.vitallog.health.domain.MedicalVaultCryptoEngine
 import com.vitallog.health.domain.PassphraseStrength
 import com.vitallog.health.domain.VaultDecryptOutcome
 import com.vitallog.health.domain.VektorLogSynergyEngine
+import com.vitallog.health.ui.labelRes
+import com.vitallog.health.ui.securityAuditCheckLabelRes
 import com.vitallog.health.ui.theme.VitalColors
 import com.vitallog.health.util.AppLanguage
 import com.vitallog.health.util.AppLocaleManager
@@ -435,7 +437,7 @@ fun SettingsScreen(
                                     )
                                     Spacer(Modifier.width(6.dp))
                                     Text(
-                                        text = "${chk.id} (+${chk.weight})",
+                                        text = "${stringResource(securityAuditCheckLabelRes(chk.id))} (+${chk.weight})",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (chk.passed) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -458,7 +460,15 @@ fun SettingsScreen(
                     ) {
                         Text(stringResource(R.string.profile_section_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         OutlinedButton(onClick = { showProfileDialog = true }, modifier = Modifier.fillMaxWidth()) {
-                            Text("Age ${settings.userAge} · ${settings.userHeightCm.toInt()} cm · ${settings.biologicalSex.name} · Target ${settings.targetSleepHours}h")
+                            Text(
+                                stringResource(
+                                    R.string.profile_summary_line,
+                                    settings.userAge,
+                                    settings.userHeightCm.toInt(),
+                                    stringResource(settings.biologicalSex.labelRes()),
+                                    settings.targetSleepHours
+                                )
+                            )
                         }
 
                         Text(stringResource(R.string.settings_theme), style = MaterialTheme.typography.labelMedium)
@@ -733,12 +743,15 @@ fun SettingsScreen(
             title = { Text(stringResource(R.string.profile_section_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(age, { age = it }, label = { Text("Age (years)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                    OutlinedTextField(height, { height = it }, label = { Text("Height (cm)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                    OutlinedTextField(sleepTarget, { sleepTarget = it }, label = { Text("Sleep Target (hours)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(age, { age = it }, label = { Text(stringResource(R.string.field_age_years)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    OutlinedTextField(height, { height = it }, label = { Text(stringResource(R.string.field_height_cm)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    OutlinedTextField(sleepTarget, { sleepTarget = it }, label = { Text(stringResource(R.string.field_sleep_target_h)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         BiologicalSex.entries.forEach { s ->
-                            FilterChip(selected = sex == s, onClick = { sex = s }, label = { Text(s.name, fontSize = 11.sp) })
+                            FilterChip(selected = sex == s, onClick = { sex = s }, label = { Text(stringResource(s.labelRes()), fontSize = 11.sp) })
                         }
                     }
                 }
@@ -747,10 +760,10 @@ fun SettingsScreen(
                 Button(onClick = {
                     scope.launch {
                         container.settingsRepository.setUserProfile(
-                            age = age.toIntOrNull() ?: settings.userAge,
-                            heightCm = height.toFloatOrNull() ?: settings.userHeightCm,
+                            age = age.trim().toIntOrNull() ?: settings.userAge,
+                            heightCm = FormatUtils.parseLocaleFloat(height) ?: settings.userHeightCm,
                             sex = sex,
-                            targetSleepHours = sleepTarget.toFloatOrNull() ?: settings.targetSleepHours
+                            targetSleepHours = FormatUtils.parseLocaleFloat(sleepTarget) ?: settings.targetSleepHours
                         )
                     }
                     showProfileDialog = false

@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -54,7 +55,10 @@ import com.vitallog.health.domain.RecoveryReadinessEngine
 import com.vitallog.health.ui.components.CouplingQuadrantCanvas
 import com.vitallog.health.ui.components.DualLineTrendCanvas
 import com.vitallog.health.ui.components.ReadinessRingGauge
+import com.vitallog.health.ui.fitnessTierLabelRes
 import com.vitallog.health.ui.labelRes
+import com.vitallog.health.ui.readinessFactorLabelRes
+import com.vitallog.health.ui.symptomTriggerLabelRes
 import com.vitallog.health.ui.theme.VitalColors
 import com.vitallog.health.util.FormatUtils
 import com.vitallog.health.widget.VitalLogGlanceWidget
@@ -217,34 +221,49 @@ fun ReadinessScreen(
                         }
 
                         Spacer(Modifier.height(12.dp))
-                        Row(
+                        val fitnessTierText = cardioFitness?.let { stringResource(fitnessTierLabelRes(it.fitnessTier)) } ?: "—"
+                        Column(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceEvenly
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            MetricPill(
-                                label = "HRV rMSSD",
-                                value = report.latestRmssdMs?.let { String.format(Locale.US, "%.0f ms", it) } ?: "--",
-                                sub = String.format(Locale.US, "z %+.2f", report.hrvZScore),
-                                accent = VitalColors.TealBright
-                            )
-                            MetricPill(
-                                label = "RHR",
-                                value = report.latestRhrBpm?.let { String.format(Locale.US, "%.0f bpm", it) } ?: "--",
-                                sub = String.format(Locale.US, "%+.1f", report.rhrDeltaBpm),
-                                accent = VitalColors.Cyan
-                            )
-                            MetricPill(
-                                label = "Sleep",
-                                value = report.latestSleepMin?.let { FormatUtils.formatDurationMin(it) } ?: "--",
-                                sub = cardioFitness?.let { String.format(Locale.US, "VO₂ %.0f", it.vo2MaxMlKgMin) } ?: "—",
-                                accent = VitalColors.Emerald
-                            )
-                            MetricPill(
-                                label = stringResource(R.string.readiness_vital_battery),
-                                value = "${report.vitalBatteryPct}%",
-                                sub = cardioFitness?.fitnessTier ?: "—",
-                                accent = VitalColors.Amber
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                MetricPill(
+                                    label = "HRV rMSSD",
+                                    value = report.latestRmssdMs?.let { String.format(Locale.US, "%.0f ms", it) } ?: "--",
+                                    sub = String.format(Locale.US, "z %+.2f", report.hrvZScore),
+                                    accent = VitalColors.TealBright,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                MetricPill(
+                                    label = "RHR",
+                                    value = report.latestRhrBpm?.let { String.format(Locale.US, "%.0f bpm", it) } ?: "--",
+                                    sub = String.format(Locale.US, "%+.1f", report.rhrDeltaBpm),
+                                    accent = VitalColors.Cyan,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                MetricPill(
+                                    label = stringResource(R.string.metric_sleep),
+                                    value = report.latestSleepMin?.let { FormatUtils.formatDurationMin(it) } ?: "--",
+                                    sub = cardioFitness?.let { String.format(Locale.US, "VO₂ %.0f", it.vo2MaxMlKgMin) } ?: "—",
+                                    accent = VitalColors.Emerald,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                MetricPill(
+                                    label = stringResource(R.string.readiness_vital_battery),
+                                    value = "${report.vitalBatteryPct}%",
+                                    sub = fitnessTierText,
+                                    accent = VitalColors.Amber,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
                         }
                     }
                 }
@@ -279,12 +298,13 @@ fun ReadinessScreen(
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold
                         )
+                        val localizedTriggers = if (report.symptomRadar.warningActive) {
+                            report.symptomRadar.triggers.map { stringResource(symptomTriggerLabelRes(it)) }.joinToString(" · ")
+                        } else {
+                            stringResource(R.string.readiness_symptom_clear)
+                        }
                         Text(
-                            text = if (report.symptomRadar.warningActive) {
-                                report.symptomRadar.triggers.joinToString(" · ")
-                            } else {
-                                stringResource(R.string.readiness_symptom_clear)
-                            },
+                            text = localizedTriggers,
                             style = MaterialTheme.typography.bodySmall,
                             color = if (report.symptomRadar.warningActive) radarColor else MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -373,14 +393,18 @@ fun ReadinessScreen(
                     }
                     if (report.coupling.last7DaysLoad > 0f || report.coupling.lag1LoadToHrvCorr != null) {
                         Spacer(Modifier.height(4.dp))
+                        val load7Text = if (report.coupling.last7DaysLoad > 0f) {
+                            stringResource(R.string.readiness_7d_load, report.coupling.last7DaysLoad.toInt())
+                        } else null
+                        val pairedText = if (report.coupling.pairedDaysCount > 0) {
+                            stringResource(R.string.readiness_days_paired, report.coupling.pairedDaysCount)
+                        } else null
                         val corrParts = buildList {
-                            if (report.coupling.last7DaysLoad > 0f) {
-                                add(String.format(Locale.US, "7d Load %.0f", report.coupling.last7DaysLoad))
-                            }
+                            load7Text?.let { add(it) }
                             report.coupling.lag0LoadToHrvCorr?.let { add(String.format(Locale.US, "Lag0 r=%+.2f", it)) }
                             report.coupling.lag1LoadToHrvCorr?.let { add(String.format(Locale.US, "Lag1 r=%+.2f", it)) }
                             report.coupling.lag2LoadToHrvCorr?.let { add(String.format(Locale.US, "Lag2 r=%+.2f", it)) }
-                            if (report.coupling.pairedDaysCount > 0) add("${report.coupling.pairedDaysCount}d paired")
+                            pairedText?.let { add(it) }
                         }.joinToString(" · ")
                         Text(
                             text = corrParts,
@@ -451,8 +475,11 @@ fun ReadinessScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text(
-                                        text = "${factor.key} · ${factor.detailText}",
-                                        style = MaterialTheme.typography.labelMedium
+                                        text = "${stringResource(readinessFactorLabelRes(factor.key))} · ${factor.detailText}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        modifier = Modifier.weight(1f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         text = "${factor.score0to100}/100",
@@ -496,10 +523,45 @@ fun ReadinessScreen(
 }
 
 @Composable
-private fun MetricPill(label: String, value: String, sub: String, accent: Color) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = accent)
-        Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun MetricPill(
+    label: String,
+    value: String,
+    sub: String,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.25f))
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                value,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = accent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                sub,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }

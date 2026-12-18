@@ -37,4 +37,11 @@ object FormatUtils {
         if (epochMs <= 0L) return "—"
         return SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(epochMs))
     }
+
+    /**
+     * Parses floating-point numeric input supporting both dot (`.`) and European/Latvian comma (`,`) decimals,
+     * rejecting NaN and Infinity.
+     */
+    fun parseLocaleFloat(raw: String): Float? =
+        raw.trim().replace(',', '.').toFloatOrNull()?.takeIf { it.isFinite() }
 }

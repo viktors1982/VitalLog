@@ -26,9 +26,11 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.vitallog.health.R
 import com.vitallog.health.data.local.SleepLogEntity
 import com.vitallog.health.data.model.BreathingPattern
 import com.vitallog.health.domain.HrvSpectralResult
@@ -398,7 +400,10 @@ fun SleepStageStackedChart(
     val recent = nights.take(7).reversed()
     Canvas(modifier = modifier.fillMaxWidth().height(116.dp)) {
         if (recent.isEmpty()) return@Canvas
-        val maxMin = max(recent.maxOf { it.totalSleepMin + it.awakeMin }, 480).toFloat()
+        val maxMin = max(
+            recent.maxOf { max(it.totalSleepMin + it.awakeMin, it.deepMin + it.remMin + it.lightMin + it.awakeMin) },
+            480
+        ).toFloat()
         val gap = 10f
         val barWidth = ((size.width - gap * (recent.size + 1)) / recent.size).coerceIn(14f, 44f)
         val totalBarsWidth = recent.size * barWidth + (recent.size - 1) * gap
@@ -439,20 +444,24 @@ fun ResonanceBreathingPacer(
         .coerceAtLeast(4f)
     val t = ((cycleProgressSec % totalCycle) + totalCycle) % totalCycle
 
+    val inhaleLabel = stringResource(R.string.breathing_inhale)
+    val holdLabel = stringResource(R.string.breathing_hold)
+    val exhaleLabel = stringResource(R.string.breathing_exhale)
+
     val (phaseLabel, radiusFraction, phaseColor) = when {
         t < pattern.inhaleSec -> {
             val f = t / pattern.inhaleSec.coerceAtLeast(0.1f)
-            Triple("INHALE", 0.38f + 0.56f * (0.5f - 0.5f * cos(f * PI).toFloat()), VitalColors.TealBright)
+            Triple(inhaleLabel, 0.38f + 0.56f * (0.5f - 0.5f * cos(f * PI).toFloat()), VitalColors.TealBright)
         }
         t < pattern.inhaleSec + pattern.holdInSec -> {
-            Triple("HOLD", 0.94f, VitalColors.Cyan)
+            Triple(holdLabel, 0.94f, VitalColors.Cyan)
         }
         t < pattern.inhaleSec + pattern.holdInSec + pattern.exhaleSec -> {
             val f = (t - pattern.inhaleSec - pattern.holdInSec) / pattern.exhaleSec.coerceAtLeast(0.1f)
-            Triple("EXHALE", 0.94f - 0.56f * (0.5f - 0.5f * cos(f * PI).toFloat()), VitalColors.Teal)
+            Triple(exhaleLabel, 0.94f - 0.56f * (0.5f - 0.5f * cos(f * PI).toFloat()), VitalColors.Teal)
         }
         else -> {
-            Triple("HOLD", 0.38f, VitalColors.Slate)
+            Triple(holdLabel, 0.38f, VitalColors.Slate)
         }
     }
 

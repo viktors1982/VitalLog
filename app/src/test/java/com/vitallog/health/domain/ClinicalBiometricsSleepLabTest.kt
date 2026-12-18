@@ -225,4 +225,143 @@ class ClinicalBiometricsSleepLabTest {
         assertTrue("Fresh battery (${freshReport.vitalBatteryPct}) should exceed taxed battery (${taxedReport.vitalBatteryPct})",
             freshReport.vitalBatteryPct > taxedReport.vitalBatteryPct + 15)
     }
+
+    @Test
+    fun `regression - derived lab ratios pick LATEST reading across longitudinal history and near-zero lower-is-better markers are OPTIMAL`() {
+        val older = 1_700_000_000_000L
+        val newer = 1_750_000_000_000L
+        // Historical panel (high HOMA-IR = 4.84) followed by improved recent panel (optimal HOMA-IR = 1.07)
+        val longitudinalLabs = listOf(
+            LabResultEntity(id = 1, testedAtMs = older, biomarkerCode = "GLUCOSE_FAST", displayName = "Glucose", value = 6.8f, unit = "mmol/L"),
+            LabResultEntity(id = 2, testedAtMs = older, biomarkerCode = "INSULIN_FAST", displayName = "Insulin", value = 16.0f, unit = "mIU/L"),
+            LabResultEntity(id = 3, testedAtMs = newer, biomarkerCode = "GLUCOSE_FAST", displayName = "Glucose", value = 4.8f, unit = "mmol/L"),
+            LabResultEntity(id = 4, testedAtMs = newer, biomarkerCode = "INSULIN_FAST", displayName = "Insulin", value = 5.0f, unit = "mIU/L"),
+            LabResultEntity(id = 5, testedAtMs = older, biomarkerCode = "CHOL_TOTAL", displayName = "Total Chol", value = 6.5f, unit = "mmol/L"),
+            LabResultEntity(id = 6, testedAtMs = older, biomarkerCode = "HDL", displayName = "HDL", value = 1.0f, unit = "mmol/L"),
+            LabResultEntity(id = 7, testedAtMs = newer, biomarkerCode = "CHOL_TOTAL", displayName = "Total Chol", value = 4.4f, unit = "mmol/L"),
+            LabResultEntity(id = 8, testedAtMs = newer, biomarkerCode = "HDL", displayName = "HDL", value = 1.6f, unit = "mmol/L")
+        )
+        val ratios = LabBiomarkerEngine.computeDerivedRatios(longitudinalLabs).associateBy { it.code }
+        val homa = ratios["HOMA_IR"]!!
+        assertEquals("Must use latest Glucose (4.8) & Insulin (5.0), not oldest", 1.07f, homa.value, 0.05f)
+        assertEquals(LabFlag.OPTIMAL, homa.flag)
+        val nonHdl = ratios["NON_HDL"]!!
+        assertEquals("Must use latest TC (4.4) - HDL (1.6) = 2.8", 2.8f, nonHdl.value, 0.05f)
+        assertEquals(LabFlag.OPTIMAL, nonHdl.flag)
+
+        // Lower-is-better biomarkers (refLow == 0f): near-zero values MUST be OPTIMAL, not BORDERLINE
+        assertEquals(LabFlag.OPTIMAL, LabBiomarkerEngine.evaluateFlag(value = 0.05f, low = 0.0f, high = 1.0f, criticalHigh = 10.0f))
+        assertEquals(LabFlag.OPTIMAL, LabBiomarkerEngine.evaluateFlag(value = 0.15f, low = 0.0f, high = 3.0f, criticalHigh = 4.9f))
+        assertEquals(LabFlag.BORDERLINE, LabBiomarkerEngine.evaluateFlag(value = 0.95f, low = 0.0f, high = 1.0f, criticalHigh = 10.0f))
+    }
+
+    @Test
+    fun `regression - circular sleep analytics handles shift-worker noon wrap-around and midnight wrap-around`() {
+        val day = LocalDate.of(2026, 6, 15)
+        // Shift worker sleeping around noon: 11:30, 12:00, 12:30 -> mean 12:00, caffeine cutoff 04:00, high regularity
+        val shiftNights = listOf(11 to 30, 12 to 0, 12 to 30).mapIndexed { idx, (h, m) ->
+            val start = day.plusDays(idx.toLong()).atTime(h, m).toInstant(ZoneOffset.UTC).toEpochMilli()
+            SleepLogEntity(startTimeMs = start, endTimeMs = start + 450 * 60_000L, totalSleepMin = 435, deepMin = 90, remMin = 95, lightMin = 250, awakeMin = 15)
+        }
+        val shiftSummary = SleepAnalyticsEngine.summarize(shiftNights, targetHours = 7.5f, zoneId = ZoneOffset.UTC)!!
+        assertEquals("12:00", shiftSummary.optimalBedtimeHourMin)
+        assertEquals("04:00", shiftSummary.caffeineCutoffHourMin)
+        assertTrue("Shift worker within ±30min should have high regularity (>=70), got ${shiftSummary.bedtimeRegularityScore}",
+            shiftSummary.bedtimeRegularityScore >= 70)
+
+        // Midnight wrap-around: 23:30, 00:00, 00:30 -> mean 00:00, caffeine cutoff 16:00
+        val midnightNights = listOf(
+            day.atTime(23, 30),
+            day.plusDays(1).atTime(0, 0),
+            day.plusDays(2).atTime(0, 30)
+        ).map { ldt ->
+            val start = ldt.toInstant(ZoneOffset.UTC).toEpochMilli()
+            SleepLogEntity(startTimeMs = start, endTimeMs = start + 450 * 60_000L, totalSleepMin = 435, deepMin = 90, remMin = 95, lightMin = 250, awakeMin = 15)
+        }
+        val midSummary = SleepAnalyticsEngine.summarize(midnightNights, targetHours = 7.5f, zoneId = ZoneOffset.UTC)!!
+        assertEquals("00:00", midSummary.optimalBedtimeHourMin)
+        assertEquals("16:00", midSummary.caffeineCutoffHourMin)
+        assertTrue(midSummary.bedtimeRegularityScore >= 70)
+    }
+
+    @Test
+    fun `regression - ACWR taper zone 0_1 to 0_50 scores healthy, NaN inputs never crash, and flat RR DFA-alpha1 stays neutral`() {
+        val today = LocalDate.of(2026, 6, 15)
+        val taperLoad = listOf(
+            com.vitallog.health.data.local.ExternalLoadEntity(
+                dateIso = today.toString(),
+                dailyLoad = 15f,
+                ctlFitness = 40f,
+                atlFatigue = 14f, // ACWR = 0.35 (light taper week)
+                tsbForm = 26f,
+                acwrRatio = 0.35f,
+                updatedAtMs = 1000L
+            )
+        )
+        val taperReport = RecoveryReadinessEngine.evaluate(
+            hrvSessions = emptyList(),
+            vitals = emptyList(),
+            sleepLogs = emptyList(),
+            externalLoadDays = taperLoad,
+            today = today,
+            zoneId = ZoneOffset.UTC
+        )
+        val loadFactor = taperReport.factors.first { it.key == "LOAD" }
+        assertTrue("Light taper ACWR 0.35 must score >= 70 (not 40 overtraining), got ${loadFactor.score0to100}",
+            loadFactor.score0to100 >= 70)
+
+        // NaN inputs must never throw IllegalArgumentException in roundToInt()
+        val nanZones = ClinicalBiometricsEngine.computeKarvonenZones(ageYears = 30, restingHrBpm = Float.NaN)
+        assertEquals(5, nanZones.size)
+        assertTrue(nanZones.all { it.maxBpm > it.minBpm })
+        val nanCardio = ClinicalBiometricsEngine.estimateCardioFitness(ageYears = 30, restingHrBpm = Float.NaN)
+        assertTrue(nanCardio.vo2MaxMlKgMin.isFinite())
+        val nanBody = ClinicalBiometricsEngine.summarizeBodyMetrics(
+            listOf(VitalMeasurementEntity(timestampMs = 1000L, type = VitalType.WEIGHT, primaryValue = 75f, unit = "kg")),
+            heightCm = Float.NaN,
+            ageYears = 30,
+            sex = BiologicalSex.MALE
+        )
+        assertNotNull(nanBody)
+        assertTrue(nanBody!!.bmi.isFinite())
+        assertTrue(nanBody.bmrKcal >= 800)
+        val nanCoherence = HrvAnalysisEngine.computeBreathingCoherence(List(40) { 900.0 + (it % 4) * 15.0 }, Float.NaN)
+        assertTrue(nanCoherence in 0..100)
+
+        // Zero-variance constant RR series must return neutral DFA-alpha1 (1.0f), not 0.1f anaerobic fatigue
+        val flatDfa = HrvAnalysisEngine.computeDfaAlpha1(List(50) { 1000.0 })
+        assertEquals(1.0f, flatDfa, 0.01f)
+        assertEquals(DfaAlpha1Zone.AEROBIC_BASE_Z1_Z2, HrvAnalysisEngine.classifyDfaAlpha1Zone(flatDfa))
+    }
+
+    @Test
+    fun `regression - FormatUtils parseLocaleFloat handles Latvian comma decimals and physician export omits paused-only med header`() {
+        assertEquals(36.6f, com.vitallog.health.util.FormatUtils.parseLocaleFloat("36,6")!!, 0.001f)
+        assertEquals(75.5f, com.vitallog.health.util.FormatUtils.parseLocaleFloat(" 75,5 ")!!, 0.001f)
+        assertEquals(7.75f, com.vitallog.health.util.FormatUtils.parseLocaleFloat("7.75")!!, 0.001f)
+        assertNull(com.vitallog.health.util.FormatUtils.parseLocaleFloat("NaN"))
+        assertNull(com.vitallog.health.util.FormatUtils.parseLocaleFloat("Infinity"))
+        assertNull(com.vitallog.health.util.FormatUtils.parseLocaleFloat(""))
+
+        // De Ritis (AST/ALT) boundary aligns with 0.8..1.2 optimal note
+        val now = 1_750_000_000_000L
+        val borderlineDeRitis = LabBiomarkerEngine.computeDerivedRatios(
+            listOf(
+                LabResultEntity(id = 1, testedAtMs = now, biomarkerCode = "AST", displayName = "AST", value = 15f, unit = "U/L"),
+                LabResultEntity(id = 2, testedAtMs = now, biomarkerCode = "ALT", displayName = "ALT", value = 20f, unit = "U/L") // 0.75 -> BORDERLINE
+            )
+        ).first { it.code == "AST_ALT" }
+        assertEquals(LabFlag.BORDERLINE, borderlineDeRitis.flag)
+
+        // Physician Markdown report omits Active Medications heading when all meds are paused
+        val pausedMed = com.vitallog.health.data.local.MedicationEntity(
+            name = "Old Med", dosage = "10 mg", scheduleText = "Morning", active = false, createdAtMs = now
+        )
+        val readiness = RecoveryReadinessEngine.evaluate(emptyList(), emptyList(), emptyList(), emptyList(), nowMs = now)
+        val md = ClinicalExportEngine.exportPhysicianMarkdownReport(
+            readiness, null, null, null, listOf(pausedMed), emptyList(), emptyList(),
+            com.vitallog.health.data.prefs.VitalLogSettings()
+        )
+        assertTrue(!md.content.contains("## 4. Active Medications"))
+    }
 }

@@ -499,9 +499,10 @@ object ClinicalExportEngine {
             sb.appendLine()
         }
 
-        if (medications.isNotEmpty()) {
+        val activeMeds = medications.filter { it.active }
+        if (activeMeds.isNotEmpty()) {
             sb.appendLine("## 4. Active Medications")
-            medications.filter { it.active }.forEach { m ->
+            activeMeds.forEach { m ->
                 sb.appendLine("- **${m.name}** ${m.dosage} — ${m.scheduleText}" +
                     if (m.prescribedBy.isNotBlank()) " *(Prescriber: ${m.prescribedBy})*" else "")
             }

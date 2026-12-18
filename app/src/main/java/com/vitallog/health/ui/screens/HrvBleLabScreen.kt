@@ -57,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -298,7 +299,7 @@ fun HrvBleLabScreen(
                                                 onClick = { bleManager.connectToDevice(dev.address) },
                                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                                             ) {
-                                                Text("Connect", fontSize = 11.sp)
+                                                Text(stringResource(R.string.ble_connect), fontSize = 11.sp)
                                             }
                                         }
                                     }
@@ -322,7 +323,11 @@ fun HrvBleLabScreen(
                             modifier = Modifier.fillMaxWidth().padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text("Live GATT Medical Profiles", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text(
+                                stringResource(R.string.ble_live_profiles_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
                             val srcType = if (bleState.status == BleConnectionStatus.SIMULATING) DataSourceType.SIMULATOR else DataSourceType.BLE_SENSOR
                             val devName = bleState.connectedDeviceName.orEmpty()
 
@@ -341,13 +346,15 @@ fun HrvBleLabScreen(
                                             deviceName = devName
                                         )
                                         runCatching { VitalLogGlanceWidget.refreshAll(context) }
-                                        snackbarHostState.showSnackbar("Saved SpO₂ ${plx.spo2Pct.toInt()}%")
+                                        snackbarHostState.showSnackbar(
+                                            context.getString(R.string.ble_saved_reading, "SpO₂ ${plx.spo2Pct.toInt()}%")
+                                        )
                                     }
                                 }
                             }
                             bleState.latestBloodPressure?.let { bp ->
                                 LiveBleVitalRow(
-                                    label = "0x1810 Blood Pressure",
+                                    label = "0x1810 ${stringResource(R.string.vitals_tab_bp)}",
                                     value = String.format(Locale.US, "%.0f/%.0f mmHg (MAP %.0f)", bp.systolicMmHg, bp.diastolicMmHg, bp.meanArterialPressureMmHg)
                                 ) {
                                     scope.launch {
@@ -362,13 +369,15 @@ fun HrvBleLabScreen(
                                             flagIrregular = bp.irregularPulseDetected
                                         )
                                         runCatching { VitalLogGlanceWidget.refreshAll(context) }
-                                        snackbarHostState.showSnackbar("Saved BP ${bp.systolicMmHg.toInt()}/${bp.diastolicMmHg.toInt()} mmHg")
+                                        snackbarHostState.showSnackbar(
+                                            context.getString(R.string.ble_saved_reading, "${bp.systolicMmHg.toInt()}/${bp.diastolicMmHg.toInt()} mmHg")
+                                        )
                                     }
                                 }
                             }
                             bleState.latestWeight?.let { wt ->
                                 LiveBleVitalRow(
-                                    label = "0x181D Weight Scale",
+                                    label = "0x181D ${stringResource(R.string.vitals_tab_body)}",
                                     value = FormatUtils.formatWeight(wt.weightKg, settings.unitSystem)
                                 ) {
                                     scope.launch {
@@ -381,13 +390,15 @@ fun HrvBleLabScreen(
                                             deviceName = devName
                                         )
                                         runCatching { VitalLogGlanceWidget.refreshAll(context) }
-                                        snackbarHostState.showSnackbar("Saved Weight ${FormatUtils.formatWeight(wt.weightKg, settings.unitSystem)}")
+                                        snackbarHostState.showSnackbar(
+                                            context.getString(R.string.ble_saved_reading, FormatUtils.formatWeight(wt.weightKg, settings.unitSystem))
+                                        )
                                     }
                                 }
                             }
                             bleState.latestTemperature?.let { tmp ->
                                 LiveBleVitalRow(
-                                    label = "0x1809 Thermometer",
+                                    label = "0x1809 ${stringResource(R.string.vitals_tab_oxygen)}",
                                     value = FormatUtils.formatTemperature(tmp.temperatureC, settings.unitSystem)
                                 ) {
                                     scope.launch {
@@ -400,7 +411,9 @@ fun HrvBleLabScreen(
                                             contextTag = tmp.temperatureType
                                         )
                                         runCatching { VitalLogGlanceWidget.refreshAll(context) }
-                                        snackbarHostState.showSnackbar("Saved Temp ${FormatUtils.formatTemperature(tmp.temperatureC, settings.unitSystem)}")
+                                        snackbarHostState.showSnackbar(
+                                            context.getString(R.string.ble_saved_reading, FormatUtils.formatTemperature(tmp.temperatureC, settings.unitSystem))
+                                        )
                                     }
                                 }
                             }
@@ -475,13 +488,13 @@ fun HrvBleLabScreen(
                         if (liveAnalysis != null) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                StatMini("rMSSD", String.format(Locale.US, "%.1f ms", liveAnalysis.rmssdMs))
-                                StatMini("SDNN", String.format(Locale.US, "%.1f ms", liveAnalysis.sdnnMs))
-                                StatMini("pNN50", String.format(Locale.US, "%.0f%%", liveAnalysis.pnn50Pct))
-                                StatMini("DFA-α1", String.format(Locale.US, "%.2f", liveAnalysis.dfaAlpha1))
-                                StatMini("SI", String.format(Locale.US, "%.0f", liveAnalysis.baevskyStressIndex))
+                                StatMini("rMSSD", String.format(Locale.US, "%.1f ms", liveAnalysis.rmssdMs), Modifier.weight(1f))
+                                StatMini("SDNN", String.format(Locale.US, "%.1f ms", liveAnalysis.sdnnMs), Modifier.weight(1f))
+                                StatMini("pNN50", String.format(Locale.US, "%.0f%%", liveAnalysis.pnn50Pct), Modifier.weight(1f))
+                                StatMini("DFA-α1", String.format(Locale.US, "%.2f", liveAnalysis.dfaAlpha1), Modifier.weight(1f))
+                                StatMini("SI", String.format(Locale.US, "%.0f", liveAnalysis.baevskyStressIndex), Modifier.weight(1f))
                             }
 
                             val dfaZone = HrvAnalysisEngine.classifyDfaAlpha1Zone(liveAnalysis.dfaAlpha1)
@@ -564,7 +577,10 @@ fun HrvBleLabScreen(
                                         )
                                         runCatching { VitalLogGlanceWidget.refreshAll(context) }
                                         snackbarHostState.showSnackbar(
-                                            String.format(Locale.US, "Saved HRV rMSSD %.1f ms", analysis.rmssdMs)
+                                            context.getString(
+                                                R.string.ble_saved_reading,
+                                                String.format(Locale.US, "HRV rMSSD %.1f ms", analysis.rmssdMs)
+                                            )
                                         )
                                     }
                                 },
@@ -692,9 +708,8 @@ fun HrvBleLabScreen(
                         }
                         if (orthoSupine != null && orthoResult == null) {
                             Text(
-                                text = String.format(
-                                    Locale.US,
-                                    "Supine locked: %.0f bpm · rMSSD %.1f ms — stand up & capture",
+                                text = stringResource(
+                                    R.string.hrv_ortho_supine_locked,
                                     orthoSupine!!.meanHrBpm,
                                     orthoSupine!!.rmssdMs
                                 ),
@@ -703,6 +718,7 @@ fun HrvBleLabScreen(
                             )
                         }
                         if (orthoResult != null) {
+                            val orthoStatusText = stringResource(orthostaticStatusLabelRes(orthoResult.statusLabel))
                             val orthoColor = when (orthoResult.statusLabel) {
                                 "SYMPATHETIC_OVERREACH" -> VitalColors.Coral
                                 "MODERATE_FATIGUE" -> VitalColors.Amber
@@ -720,7 +736,7 @@ fun HrvBleLabScreen(
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Text(
-                                        text = stringResource(orthostaticStatusLabelRes(orthoResult.statusLabel)),
+                                        text = orthoStatusText,
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.Bold,
                                         color = orthoColor
@@ -741,14 +757,51 @@ fun HrvBleLabScreen(
                                     )
                                 }
                             }
-                            OutlinedButton(
-                                onClick = {
-                                    orthoSupine = null
-                                    orthoStanding = null
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(stringResource(R.string.hrv_ortho_reset), fontSize = 11.sp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = {
+                                        val standing = orthoStanding ?: return@Button
+                                        val src = if (bleState.status == BleConnectionStatus.SIMULATING) {
+                                            DataSourceType.SIMULATOR
+                                        } else DataSourceType.BLE_SENSOR
+                                        val note = String.format(
+                                            Locale.US,
+                                            "Orthostatic: HR %.0f->%.0f (%+.0f), rMSSD %.0f->%.0f (Δln %+.2f), %s",
+                                            orthoResult.supineHrBpm,
+                                            orthoResult.standingHrBpm,
+                                            orthoResult.deltaHrBpm,
+                                            orthoResult.supineRmssdMs,
+                                            orthoResult.standingRmssdMs,
+                                            orthoResult.deltaLnRmssd,
+                                            orthoResult.statusLabel
+                                        )
+                                        scope.launch {
+                                            container.repository.saveHrvAnalysis(
+                                                result = standing,
+                                                protocol = HrvProtocol.ORTHOSTATIC,
+                                                posture = BodyPosture.STANDING,
+                                                source = src,
+                                                deviceName = bleState.connectedDeviceName.orEmpty(),
+                                                notes = note
+                                            )
+                                            runCatching { VitalLogGlanceWidget.refreshAll(context) }
+                                            snackbarHostState.showSnackbar(
+                                                context.getString(R.string.hrv_ortho_saved, orthoStatusText)
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(stringResource(R.string.hrv_ortho_save), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        orthoSupine = null
+                                        orthoStanding = null
+                                    }
+                                ) {
+                                    Text(stringResource(R.string.hrv_ortho_reset), fontSize = 11.sp)
+                                }
                             }
                         }
                     }
@@ -805,7 +858,12 @@ fun HrvBleLabScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        IconButton(onClick = { scope.launch { container.repository.deleteHrvSession(session.id) } }) {
+                        IconButton(onClick = {
+                            scope.launch {
+                                container.repository.deleteHrvSession(session.id)
+                                runCatching { VitalLogGlanceWidget.refreshAll(context) }
+                            }
+                        }) {
                             Icon(Icons.Filled.DeleteOutline, contentDescription = stringResource(R.string.action_delete))
                         }
                     }
@@ -833,9 +891,21 @@ private fun LiveBleVitalRow(label: String, value: String, onSave: () -> Unit) {
 }
 
 @Composable
-private fun StatMini(label: String, value: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+private fun StatMini(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            value,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

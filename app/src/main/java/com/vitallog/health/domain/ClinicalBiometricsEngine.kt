@@ -170,7 +170,8 @@ object ClinicalBiometricsEngine {
             0f
         }
 
-        val hMeters = (heightCm.coerceIn(90f, 240f) / 100f)
+        val safeHeightCm = (if (heightCm.isFinite()) heightCm else 175f).coerceIn(90f, 240f)
+        val hMeters = safeHeightCm / 100f
         val bmi = latest.rawKg / (hMeters * hMeters)
         val bmiCat = when {
             bmi < 18.5f -> "UNDERWEIGHT"
@@ -185,7 +186,7 @@ object ClinicalBiometricsEngine {
             BiologicalSex.FEMALE -> -161.0
             BiologicalSex.UNSPECIFIED -> -78.0
         }
-        val bmr = (10.0 * latest.rawKg + 6.25 * heightCm - 5.0 * ageYears.coerceIn(10, 120) + sexOffset)
+        val bmr = (10.0 * latest.rawKg + 6.25 * safeHeightCm - 5.0 * ageYears.coerceIn(10, 120) + sexOffset)
             .roundToInt().coerceAtLeast(800)
 
         return BodyMetabolicSummary(
@@ -238,7 +239,8 @@ object ClinicalBiometricsEngine {
     fun estimateCardioFitness(ageYears: Int, restingHrBpm: Float): CardioFitnessEstimate {
         val clampedAge = ageYears.coerceIn(15, 95)
         val hrMax = (208.0 - 0.7 * clampedAge).roundToInt()
-        val rhr = restingHrBpm.coerceIn(32f, 115f)
+        val safeRhr = if (restingHrBpm.isFinite()) restingHrBpm else 60f
+        val rhr = safeRhr.coerceIn(32f, 115f)
         val vo2 = (15.3 * (hrMax.toDouble() / rhr.toDouble())).toFloat().coerceIn(20f, 88f)
         val tier = when {
             vo2 >= 56f -> "SUPERIOR"
@@ -261,7 +263,8 @@ object ClinicalBiometricsEngine {
     fun computeKarvonenZones(ageYears: Int, restingHrBpm: Float): List<HeartRateZone> {
         val clampedAge = ageYears.coerceIn(15, 95)
         val hrMax = (208.0 - 0.7 * clampedAge).roundToInt()
-        val rhr = restingHrBpm.coerceIn(35f, (hrMax - 20).coerceAtLeast(45).toFloat()).toDouble()
+        val safeRhr = if (restingHrBpm.isFinite()) restingHrBpm else 60f
+        val rhr = safeRhr.coerceIn(35f, (hrMax - 20).coerceAtLeast(45).toFloat()).toDouble()
         val hrr = (hrMax - rhr).coerceAtLeast(20.0)
         val specs = listOf(
             Triple(1, "Z1 Recovery", 50 to 60),
