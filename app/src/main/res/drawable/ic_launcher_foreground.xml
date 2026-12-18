@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer medical shield outline in Teal #14B8A6 -->
+    <path
+        android:fillColor="#0D3B3A"
+        android:strokeColor="#14B8A6"
+        android:strokeWidth="3.2"
+        android:strokeLineJoin="round"
+        android:pathData="M54,23 L78,32 V53 C78,68 67.5,80.5 54,85 C40.5,80.5 30,68 30,53 V32 Z" />
+    <!-- Precision ECG / R-R heartbeat waveform across the shield -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#5EEAD4"
+        android:strokeWidth="3.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M34,54 H42 L46,45 L51,66 L57,38 L62,59 L66,54 H74" />
+    <!-- Subtle teal telemetry pulse node -->
+    <path
+        android:fillColor="#14B8A6"
+        android:pathData="M57,34.5 A3.5,3.5 0 1,0 57,41.5 A3.5,3.5 0 1,0 57,34.5 Z" />
+</vector>

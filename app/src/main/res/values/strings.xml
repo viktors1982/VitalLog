@@ -1,0 +1,175 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">VitalLog</string>
+    <string name="widget_name">VitalLog Readiness</string>
+    <string name="widget_description">Local offline HRV readiness, resting heart rate, and VektorLog training load coupling.</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_readiness">Readiness</string>
+    <string name="nav_hrv_lab">HRV &amp; BLE</string>
+    <string name="nav_vitals">Vitals</string>
+    <string name="nav_vault">Vault</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Common -->
+    <string name="zero_internet_badge">0 INTERNET · LOCAL ONLY</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_close">Close</string>
+    <string name="action_add">Add</string>
+    <string name="action_export">Export</string>
+    <string name="action_import">Import</string>
+    <string name="action_sync_now">Sync Now</string>
+    <string name="status_no_data">No readings yet</string>
+
+    <!-- Readiness Dashboard -->
+    <string name="readiness_title">Internal Recovery &amp; Readiness</string>
+    <string name="readiness_score_label">VITAL READINESS</string>
+    <string name="readiness_empty_hint">Record a 60s HRV session, connect an open BLE sensor, sync local Health Connect, or import VektorLog training load to unlock your personal 60-day baseline.</string>
+    <string name="readiness_seed_demo">Load 14-Day Clinical Demo</string>
+    <string name="readiness_symptom_radar">Illness / Stress Early-Warning Radar</string>
+    <string name="readiness_symptom_clear">All physiological baseline markers stable</string>
+    <string name="readiness_vektorlog_synergy">VektorLog External × Internal Coupling</string>
+    <string name="readiness_open_vektorlog">Open VektorLog</string>
+    <string name="readiness_quick_log">Quick Log Vitals</string>
+    <string name="readiness_factors_title">Transparent Multi-Factor Breakdown</string>
+    <string name="readiness_vital_battery">Battery</string>
+
+    <!-- Readiness Tiers -->
+    <string name="tier_peak">Peak Ready</string>
+    <string name="tier_optimal">Optimal</string>
+    <string name="tier_moderate">Moderate</string>
+    <string name="tier_strained">Strained</string>
+    <string name="tier_recovery">Recovery Needed</string>
+
+    <!-- Coupling Quadrants -->
+    <string name="quad_peak">Peak Supercompensation</string>
+    <string name="quad_productive">Productive Adaptation</string>
+    <string name="quad_functional">Functional Overreaching</string>
+    <string name="quad_warning">Overreaching Warning</string>
+    <string name="quad_stressor">Non-Training Stressor / Illness Watch</string>
+    <string name="quad_detraining">Baseline / Low Load</string>
+
+    <!-- Training Prescriptions -->
+    <string name="rx_high_intensity">High-Intensity Intervals or Race Effort</string>
+    <string name="rx_threshold">Threshold / Tempo Quality Session</string>
+    <string name="rx_aerobic_z2">Aerobic Base Zone 2 Endurance</string>
+    <string name="rx_recovery_z1">Active Recovery Zone 1 / Mobility</string>
+    <string name="rx_full_rest">Rest Day · Prioritize Sleep &amp; Hydration</string>
+
+    <!-- HRV & BLE Lab -->
+    <string name="ble_title">Open BLE GATT Medical Lab</string>
+    <string name="ble_profiles_subtitle">0x180D HR/R-R · 0x1822 SpO₂ · 0x1810 BP · 0x181D Scale · 0x1809 Temp</string>
+    <string name="ble_scan">Scan Sensors</string>
+    <string name="ble_scan_all_devices">Show All BLE Devices (Unfiltered)</string>
+    <string name="ble_stop_scan">Stop Scan</string>
+    <string name="ble_disconnect">Disconnect</string>
+    <string name="ble_demo_mode">Signal Simulator</string>
+    <string name="ble_stop_demo">Stop Simulator</string>
+    <string name="ble_grant_perm">Grant Bluetooth Access</string>
+    <string name="hrv_start_capture">Start HRV Capture</string>
+    <string name="hrv_finish_save">Save HRV Session</string>
+    <string name="hrv_discard">Reset</string>
+    <string name="hrv_tachogram_title">Live R-R Tachogram (ms)</string>
+    <string name="hrv_poincare_title">Poincaré Geometry (SD1 / SD2)</string>
+    <string name="hrv_spectral_title">4 Hz FFT Autonomic Spectrum (VLF / LF / HF)</string>
+    <string name="hrv_breathing_title">Resonance Breathing Pacer (RSA Coherence)</string>
+    <string name="hrv_start_breathing">Start Pacer</string>
+    <string name="hrv_stop_breathing">Stop Pacer</string>
+    <string name="hrv_sessions_title">Recorded HRV Sessions</string>
+    <string name="ble_save_reading">Save Reading</string>
+    <string name="hrv_dfa_zone_aerobic">DFA-α1 Aerobic Base (Z1–Z2)</string>
+    <string name="hrv_dfa_zone_threshold">DFA-α1 Threshold Transition (VT1–VT2)</string>
+    <string name="hrv_dfa_zone_anaerobic">DFA-α1 Anaerobic / High Fatigue</string>
+    <string name="hrv_ortho_title">Orthostatic Autonomic Stress Test</string>
+    <string name="hrv_ortho_subtitle">Capture Supine baseline, stand up, then capture Standing response</string>
+    <string name="hrv_ortho_capture_supine">1. Capture Supine</string>
+    <string name="hrv_ortho_capture_standing">2. Capture Standing</string>
+    <string name="hrv_ortho_reset">Reset Test</string>
+    <string name="hrv_ortho_balanced">Balanced Autonomic Recovery</string>
+    <string name="hrv_ortho_moderate">Moderate Autonomic Fatigue</string>
+    <string name="hrv_ortho_overreach">Sympathetic Overreach Detected</string>
+    <string name="hrv_ortho_saturation">Parasympathetic Saturation</string>
+
+    <!-- Vitals & Trends -->
+    <string name="vitals_title">Clinical Biometrics &amp; Trends</string>
+    <string name="vitals_tab_bp">Blood Pressure</string>
+    <string name="vitals_tab_oxygen">SpO₂ &amp; Temp</string>
+    <string name="vitals_tab_body">Weight &amp; BMR</string>
+    <string name="vitals_tab_sleep">Sleep</string>
+    <string name="vitals_tab_synergy">VektorLog Load</string>
+    <string name="bp_normal">Normal</string>
+    <string name="bp_elevated">Elevated</string>
+    <string name="bp_stage1">Hypertension Stage 1</string>
+    <string name="bp_stage2">Hypertension Stage 2</string>
+    <string name="bp_crisis">Hypertensive Crisis</string>
+    <string name="bp_hypotension">Hypotension</string>
+    <string name="log_bp">Log Blood Pressure</string>
+    <string name="log_spo2">Log SpO₂</string>
+    <string name="log_temp">Log Temperature</string>
+    <string name="log_weight">Log Weight</string>
+    <string name="log_sleep">Log Sleep Night</string>
+    <string name="log_load">Log Training Load</string>
+    <string name="vitals_karvonen_title">Cardio Fitness &amp; Karvonen HR Zones</string>
+    <string name="vitals_circadian_window">Circadian Window</string>
+    <string name="vitals_bp_irregular_alert">Irregular pulse flags (30d)</string>
+
+    <!-- Medical Vault -->
+    <string name="vault_title">Encrypted Medical Vault</string>
+    <string name="vault_ice_title">Emergency ICE Medical Card</string>
+    <string name="vault_edit_ice">Edit ICE Card</string>
+    <string name="vault_meds_title">Medications &amp; Adherence</string>
+    <string name="vault_add_med">Add Medication</string>
+    <string name="vault_mark_taken">Taken</string>
+    <string name="vault_mark_skipped">Skip</string>
+    <string name="vault_med_paused">Paused</string>
+    <string name="vault_labs_title">Lab Biomarkers (26 Clinical Panels)</string>
+    <string name="vault_derived_ratios_title">Derived Cardiometabolic Indices</string>
+    <string name="vault_panel_all">All</string>
+    <string name="vault_add_lab">Add Lab Result</string>
+    <string name="vault_records_title">Tamper-Evident Clinical Records (SHA-256 Chain)</string>
+    <string name="vault_add_record">Add Record</string>
+    <string name="vault_chain_valid">SHA-256 Chain Verified</string>
+    <string name="vault_chain_broken">Chain Tampering Detected</string>
+    <string name="vault_export_physician">Doctor Report (.md)</string>
+    <string name="vault_export_fhir">FHIR R4 (.json)</string>
+    <string name="vault_export_csv">Vitals (.csv)</string>
+
+    <!-- Settings & Sync -->
+    <string name="settings_title">Settings, Sync &amp; Security</string>
+    <string name="hc_section_title">Android Health Connect (Local On-Device)</string>
+    <string name="hc_status_available">Available on device (0 Internet)</string>
+    <string name="hc_status_update">Health Connect provider update needed</string>
+    <string name="hc_status_unavailable">Unavailable on this OS / ROM</string>
+    <string name="hc_grant_permissions">Manage Health Connect Permissions</string>
+    <string name="hc_rationale_button">View Privacy Rationale</string>
+    <string name="hc_rationale_title">VitalLog Health Connect Privacy</string>
+    <string name="hc_rationale_body">VitalLog contains ZERO INTERNET permission (verified at build and runtime). Health Connect data is stored strictly locally on your Android device and read/written by VitalLog solely to calculate your HRV recovery readiness, clinical vital trends, and VektorLog external load coupling. Nothing ever leaves your device unless you explicitly export an AES-256-GCM encrypted vault or doctor summary.</string>
+    <string name="synergy_section_title">VektorLog Direct Synergy (Offline Import)</string>
+    <string name="synergy_import_btn">Import VektorLog Backup / .vlvault.json</string>
+    <string name="vault_backup_section">AES-256-GCM Encrypted Medical Vault Backup</string>
+    <string name="vault_export_encrypted">Export Encrypted .vitalvault.json</string>
+    <string name="vault_import_encrypted">Restore .vitalvault.json</string>
+    <string name="security_section_title">Medical Privacy, PIN Lock &amp; Audit</string>
+    <string name="security_flag_secure">FLAG_SECURE Screenshot &amp; Recents Shield</string>
+    <string name="security_pin_lock">Salted PBKDF2 PIN App Lock</string>
+    <string name="security_lock_now">Lock Vault Now</string>
+    <string name="security_set_pin">Set PIN</string>
+    <string name="security_lock_timeout">Auto-lock timeout after background</string>
+    <string name="security_audit_title">7-Check Offline Privacy Audit</string>
+    <string name="profile_section_title">Physiology Profile &amp; Appearance</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_units">Units</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_updates_loghub">Check for Updates via LogHub</string>
+    <string name="settings_loghub_missing">LogHub not installed — download APK from GitHub Releases.</string>
+
+    <!-- PIN Lock Gate -->
+    <string name="lock_title">VitalLog Medical Vault Locked</string>
+    <string name="lock_subtitle">Enter your 4–8 digit PIN to unlock local medical telemetry</string>
+    <string name="lock_unlock">Unlock</string>
+    <string name="lock_verifying">Verifying…</string>
+    <string name="lock_wrong_pin">Incorrect PIN</string>
+    <string name="lock_cooldown">Too many attempts. Wait %1$d s.</string>
+</resources>

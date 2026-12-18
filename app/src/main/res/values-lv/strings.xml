@@ -1,0 +1,175 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">VitalLog</string>
+    <string name="widget_name">VitalLog Gatavība</string>
+    <string name="widget_description" formatted="false">100% bezsaistes HRV atjaunošanās, miera pulss un VektorLog treniņu slodzes sinerģija.</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_readiness">Gatavība</string>
+    <string name="nav_hrv_lab">HRV &amp; BLE</string>
+    <string name="nav_vitals">Biometrija</string>
+    <string name="nav_vault">Seifs</string>
+    <string name="nav_settings">Iestatījumi</string>
+
+    <!-- Common -->
+    <string name="zero_internet_badge">0 INTERNETS · TIKAI LOKĀLI</string>
+    <string name="action_save">Saglabāt</string>
+    <string name="action_cancel">Atcelt</string>
+    <string name="action_delete">Dzēst</string>
+    <string name="action_close">Aizvērt</string>
+    <string name="action_add">Pievienot</string>
+    <string name="action_export">Eksportēt</string>
+    <string name="action_import">Importēt</string>
+    <string name="action_sync_now">Sinhronizēt</string>
+    <string name="status_no_data">Vēl nav mērījumu</string>
+
+    <!-- Readiness Dashboard -->
+    <string name="readiness_title">Iekšējā atjaunošanās un gatavība</string>
+    <string name="readiness_score_label">VITAL GATAVĪBA</string>
+    <string name="readiness_empty_hint">Veic 60s HRV mērījumu, pievieno atvērtu BLE sensoru, sinhronizē lokālo Health Connect vai importē VektorLog slodzi, lai izveidotu savu 60 dienu bāzes līniju.</string>
+    <string name="readiness_seed_demo">Ielādēt 14 dienu klīnisko demo</string>
+    <string name="readiness_symptom_radar">Slimības / Stresa agrīnās brīdināšanas radars</string>
+    <string name="readiness_symptom_clear">Visi fizioloģiskie bāzes rādītāji ir stabili</string>
+    <string name="readiness_vektorlog_synergy">VektorLog ārējās × iekšējās slodzes sinerģija</string>
+    <string name="readiness_open_vektorlog">Atvērt VektorLog</string>
+    <string name="readiness_quick_log">Ātrā biometrijas ievade</string>
+    <string name="readiness_factors_title">Caurskatāms daudzfaktoru sadalījums</string>
+    <string name="readiness_vital_battery">Baterija</string>
+
+    <!-- Readiness Tiers -->
+    <string name="tier_peak">Pīķa gatavība</string>
+    <string name="tier_optimal">Optimāla</string>
+    <string name="tier_moderate">Vidēja</string>
+    <string name="tier_strained">Noslogota</string>
+    <string name="tier_recovery">Nepieciešama atpūta</string>
+
+    <!-- Coupling Quadrants -->
+    <string name="quad_peak">Superkompensācijas pīķis</string>
+    <string name="quad_productive">Produktīva adaptācija</string>
+    <string name="quad_functional">Funkcionālā pārslodze</string>
+    <string name="quad_warning">Pārtrenēšanās brīdinājums</string>
+    <string name="quad_stressor">Ārpustreniņu stress / Slimības risks</string>
+    <string name="quad_detraining">Bāzes režīms / Zema slodze</string>
+
+    <!-- Training Prescriptions -->
+    <string name="rx_high_intensity">Augstas intensitātes intervāli vai sacensības</string>
+    <string name="rx_threshold">Sliekšņa / Tempa treniņš</string>
+    <string name="rx_aerobic_z2">Aerobās bāzes 2. zonas izturība</string>
+    <string name="rx_recovery_z1">Aktīvā atjaunošanās 1. zonā / Mobilitāte</string>
+    <string name="rx_full_rest">Atpūtas diena · Prioritāte miegam un šķidrumam</string>
+
+    <!-- HRV & BLE Lab -->
+    <string name="ble_title">Atvērtā BLE GATT medicīnas laboratorija</string>
+    <string name="ble_profiles_subtitle">0x180D Pulss/R-R · 0x1822 SpO₂ · 0x1810 Spiediens · 0x181D Svari · 0x1809 Temp.</string>
+    <string name="ble_scan">Meklēt sensorus</string>
+    <string name="ble_scan_all_devices">Rādīt visas BLE ierīces (bez filtra)</string>
+    <string name="ble_stop_scan">Apturēt</string>
+    <string name="ble_disconnect">Atvienot</string>
+    <string name="ble_demo_mode">Signāla simulators</string>
+    <string name="ble_stop_demo">Apturēt simulatoru</string>
+    <string name="ble_grant_perm">Piešķirt Bluetooth piekļuvi</string>
+    <string name="hrv_start_capture">Sākt HRV mērījumu</string>
+    <string name="hrv_finish_save">Saglabāt HRV sesiju</string>
+    <string name="hrv_discard">Atiestatīt</string>
+    <string name="hrv_tachogram_title">Tiešraides R-R tahogramma (ms)</string>
+    <string name="hrv_poincare_title">Puankarē ģeometrija (SD1 / SD2)</string>
+    <string name="hrv_spectral_title">4 Hz FFT autonomais spektrs (VLF / LF / HF)</string>
+    <string name="hrv_breathing_title">Rezonanses elpošanas temps (RSA koherence)</string>
+    <string name="hrv_start_breathing">Sākt elpošanu</string>
+    <string name="hrv_stop_breathing">Apturēt</string>
+    <string name="hrv_sessions_title">Saglabātās HRV sesijas</string>
+    <string name="ble_save_reading">Saglabāt mērījumu</string>
+    <string name="hrv_dfa_zone_aerobic">DFA-α1 Aerobā bāze (Z1–Z2)</string>
+    <string name="hrv_dfa_zone_threshold">DFA-α1 Sliekšņa pāreja (VT1–VT2)</string>
+    <string name="hrv_dfa_zone_anaerobic">DFA-α1 Anaerobā / Augsts nogurums</string>
+    <string name="hrv_ortho_title">Ortostatiskais autonomā stresa tests</string>
+    <string name="hrv_ortho_subtitle">Fiksē guļus bāzi, piecelies, tad fiksē stāvus reakciju</string>
+    <string name="hrv_ortho_capture_supine">1. Fiksēt guļus</string>
+    <string name="hrv_ortho_capture_standing">2. Fiksēt stāvus</string>
+    <string name="hrv_ortho_reset">Atiestatīt testu</string>
+    <string name="hrv_ortho_balanced">Līdzsvarota autonomā atjaunošanās</string>
+    <string name="hrv_ortho_moderate">Vidējs autonomais nogurums</string>
+    <string name="hrv_ortho_overreach">Konstatēta simpātiskā pārslodze</string>
+    <string name="hrv_ortho_saturation">Parasimpātiskā piesātināšanās</string>
+
+    <!-- Vitals & Trends -->
+    <string name="vitals_title">Klīniskā biometrija un tendences</string>
+    <string name="vitals_tab_bp">Asinsspiediens</string>
+    <string name="vitals_tab_oxygen">SpO₂ &amp; Temp.</string>
+    <string name="vitals_tab_body">Svars &amp; BMR</string>
+    <string name="vitals_tab_sleep">Miegs</string>
+    <string name="vitals_tab_synergy">VektorLog slodze</string>
+    <string name="bp_normal">Normāls</string>
+    <string name="bp_elevated">Paaugstināts</string>
+    <string name="bp_stage1">Hipertensija 1. pakāpe</string>
+    <string name="bp_stage2">Hipertensija 2. pakāpe</string>
+    <string name="bp_crisis">Hipertensīvā krīze</string>
+    <string name="bp_hypotension">Hipotensija</string>
+    <string name="log_bp">Ievadīt asinsspiedienu</string>
+    <string name="log_spo2">Ievadīt SpO₂</string>
+    <string name="log_temp">Ievadīt temperatūru</string>
+    <string name="log_weight">Ievadīt svaru</string>
+    <string name="log_sleep">Ievadīt miegu</string>
+    <string name="log_load">Ievadīt treniņu slodzi</string>
+    <string name="vitals_karvonen_title">Kardio fiziskā forma un Karvonena pulsa zonas</string>
+    <string name="vitals_circadian_window">Cirkadiānais logs</string>
+    <string name="vitals_bp_irregular_alert">Neregulāra pulsa brīdinājumi (30d)</string>
+
+    <!-- Medical Vault -->
+    <string name="vault_title">Šifrēts medicīnas seifs</string>
+    <string name="vault_ice_title">Ārkārtas ICE medicīnas karte</string>
+    <string name="vault_edit_ice">Rediģēt ICE karti</string>
+    <string name="vault_meds_title">Medikamenti un lietošana</string>
+    <string name="vault_add_med">Pievienot medikamentu</string>
+    <string name="vault_mark_taken">Iedzerts</string>
+    <string name="vault_mark_skipped">Izlaists</string>
+    <string name="vault_med_paused">Apturēts</string>
+    <string name="vault_labs_title">Analīžu biomarķieri (26 klīniskie paneļi)</string>
+    <string name="vault_derived_ratios_title">Aprēķinātie kardiometabolie indeksi</string>
+    <string name="vault_panel_all">Visi</string>
+    <string name="vault_add_lab">Pievienot analīzi</string>
+    <string name="vault_records_title">Pret-viltošanas klīniskie ieraksti (SHA-256 ķēde)</string>
+    <string name="vault_add_record">Pievienot ierakstu</string>
+    <string name="vault_chain_valid">SHA-256 ķēde pārbaudīta</string>
+    <string name="vault_chain_broken">Konstatēta ķēdes manipulācija</string>
+    <string name="vault_export_physician">Ārsta atskaite (.md)</string>
+    <string name="vault_export_fhir">FHIR R4 (.json)</string>
+    <string name="vault_export_csv">Biometrija (.csv)</string>
+
+    <!-- Settings & Sync -->
+    <string name="settings_title">Iestatījumi, sinhronizācija un drošība</string>
+    <string name="hc_section_title">Android Health Connect (Lokāli ierīcē)</string>
+    <string name="hc_status_available">Pieejams ierīcē (0 internets)</string>
+    <string name="hc_status_update">Nepieciešams Health Connect atjauninājums</string>
+    <string name="hc_status_unavailable">Nav pieejams šajā OS / ROM</string>
+    <string name="hc_grant_permissions">Pārvaldīt Health Connect atļaujas</string>
+    <string name="hc_rationale_button">Skatīt privātuma pamatojumu</string>
+    <string name="hc_rationale_title">VitalLog Health Connect privātums</string>
+    <string name="hc_rationale_body">VitalLog ir NULLE INTERNETA atļauju (pārbaudīts būvējot un darbības laikā). Health Connect dati tiek glabāti tikai lokāli tavā Android ierīcē un tiek lasīti/rakstīti tikai HRV atjaunošanās, biometrijas tendenču un VektorLog slodzes sinerģijas aprēķinam. Nekas nekad netiek sūtīts mākonī.</string>
+    <string name="synergy_section_title">VektorLog tiešā sinerģija (Bezsaistes imports)</string>
+    <string name="synergy_import_btn">Importēt VektorLog kopiju / .vlvault.json</string>
+    <string name="vault_backup_section">AES-256-GCM šifrēta medicīnas seifa kopija</string>
+    <string name="vault_export_encrypted">Eksportēt šifrētu .vitalvault.json</string>
+    <string name="vault_import_encrypted">Atjaunot .vitalvault.json</string>
+    <string name="security_section_title">Medicīniskais privātums, PIN un audits</string>
+    <string name="security_flag_secure">FLAG_SECURE ekrānuzņēmumu aizsardzība</string>
+    <string name="security_pin_lock">Sālīts PBKDF2 PIN seifa bloķētājs</string>
+    <string name="security_lock_now">Bloķēt seifu tagad</string>
+    <string name="security_set_pin">Iestatīt PIN</string>
+    <string name="security_lock_timeout">Automātiskās bloķēšanas taimauts fonā</string>
+    <string name="security_audit_title">7 punktu bezsaistes privātuma audits</string>
+    <string name="profile_section_title">Fizioloģijas profils un izskats</string>
+    <string name="settings_theme">Motīvs</string>
+    <string name="settings_units">Mērvienības</string>
+    <string name="settings_language">Valoda</string>
+    <string name="settings_updates_loghub">Pārbaudīt atjauninājumus caur LogHub</string>
+    <string name="settings_loghub_missing">LogHub nav instalēts — lejupielādē APK no GitHub Releases.</string>
+
+    <!-- PIN Lock Gate -->
+    <string name="lock_title">VitalLog medicīnas seifs bloķēts</string>
+    <string name="lock_subtitle">Ievadi savu 4–8 ciparu PIN kodu, lai atbloķētu lokālos veselības datus</string>
+    <string name="lock_unlock">Atbloķēt</string>
+    <string name="lock_verifying">Pārbauda…</string>
+    <string name="lock_wrong_pin">Nepareizs PIN kods</string>
+    <string name="lock_cooldown">Pārāk daudz mēģinājumu. Uzgaidi %1$d s.</string>
+</resources>
